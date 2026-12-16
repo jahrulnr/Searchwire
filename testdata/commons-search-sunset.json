@@ -1,0 +1,41 @@
+{
+  "batchcomplete": "",
+  "continue": {
+    "sroffset": 50,
+    "continue": "-||"
+  },
+  "query": {
+    "searchinfo": {
+      "totalhits": 384364
+    },
+    "search": [
+      {
+        "ns": 6,
+        "title": "File:Sunset 2007-1.jpg",
+        "pageid": 2875147,
+        "size": 1766,
+        "wordcount": 177,
+        "snippet": "I, <span class=\"searchmatch\">the</span> copyright holder of this work, hereby publish it under <span class=\"searchmatch\">the</span> following licenses: This file is licensed under <span class=\"searchmatch\">the</span> Creative Commons Attribution-Share",
+        "timestamp": "2026-12-12T11:52:16Z"
+      },
+      {
+        "ns": 6,
+        "title": "File:Päijänne and päijätsalo.jpg",
+        "pageid": 312884,
+        "size": 1921,
+        "wordcount": 29,
+        "snippet": "Nationalparks. English: <span class=\"searchmatch\">Sun</span> <span class=\"searchmatch\">setting</span> over Lake Päijänne at Sysmä, Finland. On <span class=\"searchmatch\">the</span> right is Päijätsalo island which is part of <span class=\"searchmatch\">the</span> Päijätsalo natural park",
+        "timestamp": "2026-11-22T05:06:46Z"
+      },
+      {
+        "ns": 6,
+        "title": "File:Honeymoon Bay Sunset 2.jpg",
+        "pageid": 6744434,
+        "size": 918,
+        "wordcount": 212,
+        "snippet": "Attribution-Share Alike 3.0 truetrue You may select <span class=\"searchmatch\">the</span> license of your choice. English Photo of <span class=\"searchmatch\">sunset</span> at Honeymoon Bay, Freycinet Peninsula, Tasmania,",
+        "timestamp": "2026-11-16T08:24:07Z"
+      }
+    ]
+  }
+}

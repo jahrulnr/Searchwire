@@ -30,9 +30,10 @@ const toolFetchMaxLLMsTxtLinks = 100
 // should filter ToolAnswer out when they do not want a second model answering
 // on the user's behalf.
 const (
-	ToolSearch = "search"
-	ToolFetch  = "fetch"
-	ToolAnswer = "answer"
+	ToolSearch      = "search"
+	ToolFetch       = "fetch"
+	ToolAnswer      = "answer"
+	ToolSearchMedia = "search_media"
 )
 
 // toolSearchMaxLimit bounds the per-call search limit a tool caller may
@@ -65,6 +66,10 @@ const (
 		"The answer is composed by the configured provider's own model. " +
 		"searchStatus reports observed search activity; not_observed or unknown does not establish grounding. " +
 		"This tool is only exposed when a provider API key is configured."
+	searchMediaToolDescription = "Search openly licensed images, audio, and video on Openverse and Wikimedia Commons. " +
+		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
+		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
+		"Use the search tool for web pages."
 )
 
 var (
@@ -151,6 +156,38 @@ func searchToolSchemaFor(all []string) json.RawMessage {
 	return raw
 }
 
+// searchMediaToolSchemaFor builds the search_media schema with the
+// registered media source names, mirroring searchToolSchemaFor.
+func searchMediaToolSchemaFor(all []string) json.RawMessage {
+	props := map[string]any{
+		"query": map[string]any{"type": "string", "minLength": 1, "description": "the media search query"},
+		"kinds": map[string]any{
+			"type":  "array",
+			"items": map[string]any{"type": "string"},
+			"description": "optional: restrict to these media kinds (image, audio, video), case-insensitive; " +
+				"unknown names are ignored with a warning. Empty means every kind the sources support.",
+		},
+		"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": toolSearchMaxLimit,
+			"description": "optional maximum number of results per kind (default: configured limit, max 50)"},
+	}
+	if len(all) > 0 {
+		props["sources"] = map[string]any{
+			"type":        "array",
+			"items":       map[string]any{"type": "string"},
+			"uniqueItems": true,
+			"description": "optional: query only these media sources (in parallel) instead of all of them. " +
+				"Available: " + strings.Join(all, ", ") + ". Unknown names are ignored with a warning.",
+		}
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"type":                 "object",
+		"properties":           props,
+		"required":             []string{"query"},
+		"additionalProperties": false,
+	})
+	return raw
+}
+
 // ToolDef is a provider-agnostic tool contract: name, description, JSON
 // Schema for the arguments, and a runner that accepts JSON-encoded arguments
 // and returns the JSON-encoded result document. Any host (MCP server, agent
@@ -171,6 +208,10 @@ type ToolDef struct {
 // to this Searcher; mutate a copy of Config and build another Searcher for
 // different settings.
 func (s *Searcher) Tools() []ToolDef {
+	var mediaNames []string
+	for _, src := range s.mediaSources {
+		mediaNames = append(mediaNames, src.name())
+	}
 	tools := []ToolDef{
 		{
 			Name:        ToolSearch,
@@ -183,6 +224,12 @@ func (s *Searcher) Tools() []ToolDef {
 			Description: fetchToolDescription,
 			InputSchema: fetchToolSchema,
 			Run:         s.runFetchTool,
+		},
+		{
+			Name:        ToolSearchMedia,
+			Description: searchMediaToolDescription,
+			InputSchema: searchMediaToolSchemaFor(mediaNames),
+			Run:         s.runSearchMediaTool,
 		},
 	}
 	if s.CanAnswer() {
@@ -526,4 +573,88 @@ func (s *Searcher) runAnswerTool(ctx context.Context, argsJSON json.RawMessage) 
 		return nil, s.sanitizeToolError(err)
 	}
 	return marshalTool(toolAnswerOutput{Question: answer.Question, Answer: answer.Text, Provider: answer.Provider, SearchStatus: answer.SearchStatus})
+}
+
+type toolSearchMediaInput struct {
+	Query   string   `json:"query"`
+	Kinds   []string `json:"kinds,omitempty"`
+	Limit   int      `json:"limit,omitempty"`
+	Sources []string `json:"sources,omitempty"`
+}
+
+type toolSearchMediaOutput struct {
+	Query    string            `json:"query"`
+	Results  []toolMediaResult `json:"results"`
+	Errors   []toolSourceError `json:"errors,omitempty"`
+	Warnings []string          `json:"warnings,omitempty"`
+}
+
+type toolMediaResult struct {
+	Kind            string   `json:"kind"`
+	Title           string   `json:"title"`
+	PageURL         string   `json:"pageUrl"`
+	MediaURL        string   `json:"mediaUrl,omitempty"`
+	ThumbnailURL    string   `json:"thumbnailUrl,omitempty"`
+	Creator         string   `json:"creator,omitempty"`
+	Attribution     string   `json:"attribution"`
+	LicenseKind     string   `json:"licenseKind"`
+	LicenseRaw      string   `json:"licenseRaw,omitempty"`
+	LicenseURL      string   `json:"licenseUrl,omitempty"`
+	Width           int      `json:"width,omitempty"`
+	Height          int      `json:"height,omitempty"`
+	DurationSeconds float64  `json:"durationSeconds,omitempty"`
+	Sources         []string `json:"sources"`
+	Score           float64  `json:"score"`
+}
+
+func (s *Searcher) runSearchMediaTool(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error) {
+	var args toolSearchMediaInput
+	if err := json.Unmarshal(argsJSON, &args); err != nil {
+		return nil, fmt.Errorf("decode search_media arguments: %w", err)
+	}
+	if args.Limit > toolSearchMaxLimit {
+		args.Limit = toolSearchMaxLimit
+	}
+	var kinds []MediaKind
+	for _, k := range args.Kinds {
+		kinds = append(kinds, MediaKind(k))
+	}
+	resp, err := s.SearchMedia(ctx, args.Query, MediaOptions{Kinds: kinds, Limit: args.Limit, Sources: args.Sources})
+	if err != nil {
+		var searchErr *SearchError
+		if errors.As(err, &searchErr) {
+			failures := make([]SourceError, len(searchErr.Failures))
+			for i, f := range searchErr.Failures {
+				failures[i] = SourceError{Source: f.Source, Error: s.sanitizeToolErrorText(f.Error)}
+			}
+			return nil, &SearchError{Failures: failures}
+		}
+		return nil, s.sanitizeToolError(err)
+	}
+	out := toolSearchMediaOutput{Query: resp.Query, Results: make([]toolMediaResult, len(resp.Results)), Warnings: resp.Warnings}
+	for i, r := range resp.Results {
+		out.Results[i] = toolMediaResult{
+			Kind:            string(r.Kind),
+			Title:           r.Title,
+			PageURL:         r.PageURL,
+			MediaURL:        r.MediaURL,
+			ThumbnailURL:    r.ThumbnailURL,
+			Creator:         r.Creator,
+			Attribution:     r.Attribution,
+			LicenseKind:     string(r.LicenseKind),
+			LicenseRaw:      r.LicenseRaw,
+			LicenseURL:      r.LicenseURL,
+			Width:           r.Width,
+			Height:          r.Height,
+			DurationSeconds: r.DurationSeconds,
+			Sources:         r.Sources,
+			// Same rounding as the search tool: three decimals keep the
+			// ordering signal without float noise.
+			Score: math.Round(r.Score*1000) / 1000,
+		}
+	}
+	for _, e := range resp.Errors {
+		out.Errors = append(out.Errors, toolSourceError{Source: e.Source, Error: s.sanitizeToolErrorText(e.Error)})
+	}
+	return marshalTool(out)
 }

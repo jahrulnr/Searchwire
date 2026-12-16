@@ -197,12 +197,20 @@ func sourceNames(sources []source) []string {
 }
 
 func orderSourceErrors(failures []SourceError, sources []source) []SourceError {
+	names := make([]string, len(sources))
+	for i, src := range sources {
+		names[i] = src.name()
+	}
+	return orderSourceErrorsByName(failures, names)
+}
+
+func orderSourceErrorsByName(failures []SourceError, names []string) []SourceError {
 	if len(failures) <= 1 {
 		return failures
 	}
-	order := make(map[string]int, len(sources))
-	for i, src := range sources {
-		order[src.name()] = i
+	order := make(map[string]int, len(names))
+	for i, name := range names {
+		order[name] = i
 	}
 	ordered := append([]SourceError(nil), failures...)
 	for i := range ordered {

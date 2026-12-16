@@ -71,14 +71,14 @@ func findDef(t *testing.T, defs []ToolDef, name string) ToolDef {
 	return ToolDef{}
 }
 
-func TestToolsAlwaysExposesSearchAndFetch(t *testing.T) {
+func TestToolsAlwaysExposesSearchFetchAndMedia(t *testing.T) {
 	clearAnswerProviderKeys(t)
 	defs := New(Config{HTTPClient: toolFixtureClient(t)}).Tools()
 	var names []string
 	for _, def := range defs {
 		names = append(names, def.Name)
 	}
-	if len(names) != 2 || names[0] != ToolSearch || names[1] != ToolFetch {
+	if len(names) != 3 || names[0] != ToolSearch || names[1] != ToolFetch || names[2] != ToolSearchMedia {
 		t.Fatalf("names = %#v", names)
 	}
 	for _, def := range defs {
@@ -97,7 +97,7 @@ func TestToolsAlwaysExposesSearchAndFetch(t *testing.T) {
 
 func TestToolsGatesAnswerOnProvider(t *testing.T) {
 	clearAnswerProviderKeys(t)
-	if defs := New(Config{}).Tools(); len(defs) != 2 {
+	if defs := New(Config{}).Tools(); len(defs) != 3 {
 		t.Fatalf("names without provider = %#v", defs)
 	}
 	t.Setenv("BRAVE_SEARCH_API_KEY", "brave_test_key")
@@ -121,6 +121,126 @@ func TestSearchToolRunDecodesArgsAndReturnsJSON(t *testing.T) {
 	}
 	if out.Query != "Go" || len(out.Results) == 0 || len(out.Results) > 2 {
 		t.Fatalf("out = %#v", out)
+	}
+}
+
+func TestSearchMediaToolListedWithContractDescription(t *testing.T) {
+	clearAnswerProviderKeys(t)
+	defs := New(Config{}).Tools()
+	def := findDef(t, defs, ToolSearchMedia)
+	want := "Search openly licensed images, audio, and video on Openverse and Wikimedia Commons. " +
+		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
+		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
+		"Use the search tool for web pages."
+	if def.Description != want {
+		t.Fatalf("description = %q", def.Description)
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	props, _ := schema["properties"].(map[string]any)
+	for _, field := range []string{"query", "kinds", "limit", "sources"} {
+		if _, ok := props[field]; !ok {
+			t.Fatalf("schema missing %q: %v", field, props)
+		}
+	}
+}
+
+func TestSearchMediaToolRunMapsResults(t *testing.T) {
+	s := newSearcherWithMediaSources([]mediaSource{
+		mediaSourceOK("fakeimg", []MediaKind{MediaImage}, []mediaSourceResult{
+			{
+				kind:            MediaImage,
+				title:           "Sunset",
+				pageURL:         "https://example.com/sunset",
+				mediaURL:        "https://cdn.example.com/sunset.jpg",
+				thumbnailURL:    "https://cdn.example.com/sunset-thumb.jpg",
+				creator:         "Alice",
+				licenseRaw:      "CC BY 4.0",
+				licenseURL:      "https://creativecommons.org/licenses/by/4.0/",
+				width:           800,
+				height:          600,
+				durationSeconds: 0,
+				rank:            1,
+			},
+		}),
+	}, Config{})
+	def := findDef(t, s.Tools(), ToolSearchMedia)
+	raw, err := def.Run(context.Background(), json.RawMessage(`{"query":"sunset","kinds":["image"],"sources":["fakeimg"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out toolSearchMediaOutput
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Query != "sunset" || len(out.Results) != 1 {
+		t.Fatalf("out = %#v", out)
+	}
+	r := out.Results[0]
+	if r.Kind != "image" || r.Title != "Sunset" || r.PageURL != "https://example.com/sunset" {
+		t.Fatalf("result = %#v", r)
+	}
+	if r.MediaURL != "https://cdn.example.com/sunset.jpg" || r.ThumbnailURL != "https://cdn.example.com/sunset-thumb.jpg" {
+		t.Fatalf("urls = %#v", r)
+	}
+	if r.Creator != "Alice" || r.Attribution == "" {
+		t.Fatalf("creator/attribution = %#v", r)
+	}
+	if r.LicenseKind != "cc-by" || r.LicenseRaw != "CC BY 4.0" || r.LicenseURL == "" {
+		t.Fatalf("license fields = %#v", r)
+	}
+	if r.Width != 800 || r.Height != 600 || r.DurationSeconds != 0 {
+		t.Fatalf("dims = %#v", r)
+	}
+	if len(r.Sources) != 1 || r.Sources[0] != "fakeimg" {
+		t.Fatalf("sources = %#v", r.Sources)
+	}
+	if r.Score != 1 {
+		t.Fatalf("score = %v", r.Score)
+	}
+}
+
+func TestSearchMediaToolEmptyQueryMatchesSearchTool(t *testing.T) {
+	s := newSearcherWithMediaSources([]mediaSource{
+		mediaSourceOK("fakeimg", []MediaKind{MediaImage}, nil),
+	}, Config{})
+	defs := s.Tools()
+	for _, name := range []string{ToolSearch, ToolSearchMedia} {
+		_, err := findDef(t, defs, name).Run(context.Background(), json.RawMessage(`{"query":"  "}`))
+		if !errors.Is(err, ErrEmptyQuery) {
+			t.Fatalf("%s empty query err = %v", name, err)
+		}
+	}
+}
+
+func TestSearchMediaToolUnknownKindWarnsAndRuns(t *testing.T) {
+	s := newSearcherWithMediaSources([]mediaSource{
+		mediaSourceOK("fakeimg", []MediaKind{MediaImage, MediaAudio}, []mediaSourceResult{
+			{kind: MediaImage, title: "Cat", pageURL: "https://example.com/cat", rank: 1},
+		}),
+	}, Config{})
+	def := findDef(t, s.Tools(), ToolSearchMedia)
+	raw, err := def.Run(context.Background(), json.RawMessage(`{"query":"cat","kinds":["poster","IMAGE"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out toolSearchMediaOutput
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(out.Results) != 1 || out.Results[0].Kind != "image" {
+		t.Fatalf("results = %#v", out.Results)
+	}
+	found := false
+	for _, w := range out.Warnings {
+		if strings.Contains(w, `"poster"`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("warnings = %#v", out.Warnings)
 	}
 }
 

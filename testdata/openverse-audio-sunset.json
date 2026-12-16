@@ -1,0 +1,154 @@
+{
+  "result_count": 240,
+  "page_count": 12,
+  "page_size": 20,
+  "page": 1,
+  "results": [
+    {
+      "id": "91651f0e-6267-46cf-9b4b-79819c0fdf61",
+      "title": "Sunsets within",
+      "indexed_on": "2022-08-01T21:56:38.264750Z",
+      "foreign_landing_url": "https://www.jamendo.com/track/684705",
+      "url": "https://prod-1.storage.jamendo.com/?trackid=684705&format=mp32",
+      "creator": "Serakina",
+      "creator_url": "https://www.jamendo.com/artist/7561/serakina",
+      "license": "by-nc-nd",
+      "license_version": "3.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc-nd/3.0/",
+      "provider": "jamendo",
+      "source": "jamendo",
+      "category": "music",
+      "genres": [
+        "chillout",
+        "smoothjazz"
+      ],
+      "filesize": null,
+      "filetype": "mp32",
+      "tags": [
+        {
+          "name": "instrumental",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "lounge",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "neutral",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "piano",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "speed_medium",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "strings",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        }
+      ],
+      "alt_files": null,
+      "attribution": "\"Sunsets within\" by Serakina is licensed under CC BY-NC-ND 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-nc-nd/3.0/.",
+      "fields_matched": [
+        "title"
+      ],
+      "mature": false,
+      "audio_set": {
+        "title": "Autumn-Chills",
+        "foreign_landing_url": "https://www.jamendo.com/album/79677/autumn-chills",
+        "creator": "Serakina",
+        "creator_url": "https://www.jamendo.com/artist/7561/serakina",
+        "url": null,
+        "filesize": null,
+        "filetype": null
+      },
+      "duration": 320000,
+      "bit_rate": null,
+      "sample_rate": null,
+      "thumbnail": "https://api.openverse.org/v1/audio/91651f0e-6267-46cf-9b4b-79819c0fdf61/thumb/",
+      "detail_url": "https://api.openverse.org/v1/audio/91651f0e-6267-46cf-9b4b-79819c0fdf61/",
+      "related_url": "https://api.openverse.org/v1/audio/91651f0e-6267-46cf-9b4b-79819c0fdf61/related/",
+      "waveform": "https://api.openverse.org/v1/audio/91651f0e-6267-46cf-9b4b-79819c0fdf61/waveform/",
+      "unstable__sensitivity": []
+    },
+    {
+      "id": "73f3971f-16a4-456a-9d82-c135c8ef467c",
+      "title": "Jazzy Sunset",
+      "indexed_on": "2022-08-01T21:56:38.264750Z",
+      "foreign_landing_url": "https://www.jamendo.com/track/822724",
+      "url": "https://prod-1.storage.jamendo.com/?trackid=822724&format=mp32",
+      "creator": "Ensono",
+      "creator_url": "https://www.jamendo.com/artist/338969/Ensono",
+      "license": "by-nc-nd",
+      "license_version": "3.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc-nd/3.0/",
+      "provider": "jamendo",
+      "source": "jamendo",
+      "category": "music",
+      "genres": [
+        "jazz"
+      ],
+      "filesize": null,
+      "filetype": "mp32",
+      "tags": [
+        {
+          "name": "instrumental",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "lounge",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "neutral",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "peaceful",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        },
+        {
+          "name": "speed_medium",
+          "accuracy": null,
+          "unstable__provider": "jamendo"
+        }
+      ],
+      "alt_files": null,
+      "attribution": "\"Jazzy Sunset\" by Ensono is licensed under CC BY-NC-ND 3.0. To view a copy of this license, visit https://creativecommons.org/licenses/by-nc-nd/3.0/.",
+      "fields_matched": [
+        "title"
+      ],
+      "mature": false,
+      "audio_set": {
+        "title": "Midnight Gigolos",
+        "foreign_landing_url": "https://www.jamendo.com/album/96175/midnight-gigolos",
+        "creator": "Ensono",
+        "creator_url": "https://www.jamendo.com/artist/338969/Ensono",
+        "url": null,
+        "filesize": null,
+        "filetype": null
+      },
+      "duration": 365000,
+      "bit_rate": null,
+      "sample_rate": null,
+      "thumbnail": "https://api.openverse.org/v1/audio/73f3971f-16a4-456a-9d82-c135c8ef467c/thumb/",
+      "detail_url": "https://api.openverse.org/v1/audio/73f3971f-16a4-456a-9d82-c135c8ef467c/",
+      "related_url": "https://api.openverse.org/v1/audio/73f3971f-16a4-456a-9d82-c135c8ef467c/related/",
+      "waveform": "https://api.openverse.org/v1/audio/73f3971f-16a4-456a-9d82-c135c8ef467c/waveform/",
+      "unstable__sensitivity": []
+    }
+  ]
+}

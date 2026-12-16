@@ -1,0 +1,41 @@
+{
+  "batchcomplete": "",
+  "continue": {
+    "sroffset": 50,
+    "continue": "-||"
+  },
+  "query": {
+    "searchinfo": {
+      "totalhits": 213287
+    },
+    "search": [
+      {
+        "ns": 6,
+        "title": "File:Solsort.jpg",
+        "pageid": 650945,
+        "size": 1718,
+        "wordcount": 160,
+        "snippet": "I, the copyright holder of this work, hereby publish it under the following licenses: This file is licensed under the Creative Commons Attribution-Share",
+        "timestamp": "2026-02-19T08:09:56Z"
+      },
+      {
+        "ns": 6,
+        "title": "File:Larus michahellis atlantis at Playa del Confital (47206133632) 2 March 2019.jpg",
+        "pageid": 77030445,
+        "size": 1154,
+        "wordcount": 148,
+        "snippet": "This file is licensed under the Creative Commons Attribution 2.0 Generic license. You are free: to share – to copy, distribute and transmit the work to",
+        "timestamp": "2025-12-06T11:54:24Z"
+      },
+      {
+        "ns": 6,
+        "title": "File:En-us-birdsong.oga",
+        "pageid": 147530242,
+        "size": 407,
+        "wordcount": 42,
+        "snippet": "hereby publish it under the following license: English pronunciation of &quot;<span class=\"searchmatch\">birdsong</span>&quot; in American English author name string: Paul2520 Wikimedia username: Paul2520",
+        "timestamp": "2026-05-02T22:00:47Z"
+      }
+    ]
+  }
+}

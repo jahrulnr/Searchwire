@@ -40,6 +40,7 @@ type Searcher struct {
 	maxRawResponseSize int64 // hard cap on raw HTML/plaintext download
 	tempDir            string
 	sources            []source
+	mediaSources       []mediaSource
 	// embedder is the optional static embedding model for semantic
 	// reranking; embeddingErr records why a configured model is unusable
 	// (surfaced as a search warning).
@@ -90,6 +91,7 @@ func New(cfg Config) *Searcher {
 		maxRawResponseSize: cfg.MaxRawResponseBytes,
 		tempDir:            cfg.TempDir,
 		sources:            sources,
+		mediaSources:       mediaSourcesFromConfig(cfg),
 		answerers:          answerProvidersFromConfig(cfg),
 		secrets:            secretsFromConfig(cfg),
 	}

@@ -164,6 +164,14 @@ resp, err := searcher.SearchWithOptions(ctx, "query", searchwire.SearchOptions{L
 
 The same `Limit` value bounds both what each source is asked for and how many fused results come back.
 
+### Media search
+
+- Openverse: anonymous access, no key. Images and audio. The anonymous tier allows 100 requests per minute and 1000 per day (headers observed 2026-12-16). On HTTP 429 the adapter waits for Retry-After, capped at 10 seconds, retries once, then reports the error for that source.
+- Wikimedia Commons: no key. Images, audio, and video. The request identifies searchwire through its User-Agent. On HTTP 429 the same retry rule applies.
+- Licence: every result has licenseKind (normalised) and licenseRaw (the provider's own string). licenseKind values: cc0, public-domain, cc-by, cc-by-sa, cc-by-nc, cc-by-nd, cc-by-nc-sa, cc-by-nc-nd, other, unknown. Show the attribution with any use.
+- Freesound is not a default source: its API terms allow non-commercial use only, unless the licensee has a commercial licence.
+- Limitation: kind filtering runs after the provider's text search, so a query can return fewer results of one kind than the limit.
+
 ### Defaults
 
 | Setting | Default | Override |
@@ -200,12 +208,12 @@ Additionally: every-source failure returns `*SearchError` (inspect `.Failures`),
 ### Tools for agent hosts
 
 `Searcher.Tools()` exposes the same tools the MCP server serves — `search`,
-`fetch`, plus `answer` when an answer-provider key resolves — as
+`fetch`, `search_media`, plus `answer` when an answer-provider key resolves — as
 provider-agnostic definitions a host can register in its own tool list:
 
 ```go
 type ToolDef struct {
-    Name        string          // "search" | "fetch" | "answer"
+    Name        string          // "search" | "fetch" | "search_media" | "answer"
     Description string          // model-facing description
     InputSchema json.RawMessage // JSON Schema for the arguments
     Run         func(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error)
@@ -213,9 +221,11 @@ type ToolDef struct {
 ```
 
 `Run` accepts JSON-encoded arguments and returns the same JSON document the
-MCP tool emits. Names are exported as `ToolSearch`, `ToolFetch`, `ToolAnswer`
-so hosts can filter without string literals. Tool errors are redacted of
-every credential the Searcher resolved at construction.
+MCP tool emits. Names are exported as `ToolSearch`, `ToolFetch`,
+`ToolSearchMedia`, `ToolAnswer` so hosts can filter without string literals.
+`search_media` takes `query` plus optional `kinds` (`image`, `audio`,
+`video`), `limit` (per kind), and `sources` (`openverse`, `commons`). Tool
+errors are redacted of every credential the Searcher resolved at construction.
 
 Note that `answer` delegates to a provider-side model (OpenRouter, OpenAI,
 OmniRoute, ...) — hosts that want their *own* model to reason over results
@@ -241,6 +251,7 @@ searchwire-mcp
 |------|-------|--------|
 | `search` | `{ "query": string, "limit"?: number (1–50), "sources"?: string[] }` | Compact JSON: `query`, `results[]` (`title`, `url`, `snippet` ≤320 bytes, `sources`, `score` rounded to 3 decimals), `errors[]` (`source`, `error`), `warnings[]` |
 | `fetch` | `{ "url": string, "max_bytes"?: number }` | Page JSON (`url`, `finalUrl`, `statusCode`, `contentType`, `title`, `text`, `links`, `headers`, `redirects`, `truncated`, `bytes`, `describedBy`, `markdownAlt`, `markdownAltUsed?`, `llmsTxt?`, `tempFile?`); `text` keeps block structure (markdown-style headings, `- ` list items, fenced `<pre>` code with indentation), `links[]` (`text`, `href`) are absolute, deduplicated, and exclude same-page anchors |
+| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–50 per kind), "sources"?: string[] (openverse, commons) }` | Media JSON: `query`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
 | `answer` | `{ "question": string, "provider"?: string }` | Answer JSON (`question`, `answer`, `provider`, `searchStatus`); registered only when an answer-provider key is available |
 
 Tool names drop the `searchwire_` prefix because the MCP server name already carries it. Clients address tools as `<server-name>.<tool>` (e.g. `searchwire.search`); a prefixed tool name would be doubly redundant (`searchwire.searchwire_search`). The same applies if you mount this server under a different MCP client with its own namespace.
@@ -570,7 +581,7 @@ When at least one source succeeds, `Search` returns a `*Response` with merged re
 ## Limitations
 
 - HTML adapters can break when source markup changes.
-- Ordinary text/web results only; no images, news, maps, or shopping categories.
+- Text and web results by default. Media search (images, audio, and video from Openverse and Wikimedia Commons) is a separate tool, `search_media`, and never mixes with web results. Every media result carries its licence and attribution.
 - Fetch is text-oriented (no headless browser / JS execution).
 - No CAPTCHA solving, proxy rotation, or anti-bot bypasses. When a scraped source (Brave HTML, Startpage) answers with a bot challenge, it is reported in `errors` as `source served a bot challenge instead of results` rather than silently contributing zero hits; set `BRAVE_SEARCH_API_KEY` (or Serper/Tavily) for reliable coverage.
 - Not a promise of SearXNG parity or engine compatibility.
