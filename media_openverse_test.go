@@ -2,6 +2,7 @@ package searchwire
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -109,7 +110,9 @@ func TestParseOpenverseSkipsMissingLandingURL(t *testing.T) {
 }
 
 // TestOpenverseRequestParams verifies the adapter sends q and page_size
-// (capped at 20) to the images endpoint.
+// (capped at 20) to the images endpoint, and that the images request does
+// not carry excluded_source (the images endpoint rejects it with HTTP 400;
+// freesound is audio-only).
 func TestOpenverseRequestParams(t *testing.T) {
 	var gotQuery url.Values
 	var gotPath string
@@ -136,6 +139,9 @@ func TestOpenverseRequestParams(t *testing.T) {
 	}
 	if gotQuery.Get("page_size") != "20" {
 		t.Fatalf("page_size = %q, want 20 (min(50,20))", gotQuery.Get("page_size"))
+	}
+	if gotQuery.Get("excluded_source") != "" {
+		t.Fatalf("excluded_source = %q, want absent on images endpoint", gotQuery.Get("excluded_source"))
 	}
 }
 
@@ -267,5 +273,72 @@ func TestSearchMediaOpenversePartialFailure(t *testing.T) {
 	}
 	if got.Attribution == "" || got.LicenseKind != LicenseCCBYNCSA {
 		t.Fatalf("attribution/license = %q %q", got.Attribution, got.LicenseKind)
+	}
+}
+
+// TestOpenverseRequestExcludedSource verifies excluded_source=freesound is
+// sent on the audio request only: the images endpoint rejects the parameter
+// with HTTP 400 because freesound is not an image source.
+func TestOpenverseRequestExcludedSource(t *testing.T) {
+	type request struct {
+		path  string
+		query url.Values
+	}
+	var requests []request
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		requests = append(requests, request{path: req.URL.Path, query: req.URL.Query()})
+		return jsonResponse(http.StatusOK, `{"results":[]}`, nil), nil
+	})}
+	f := newFetcher(client, "test-agent", 1<<20)
+	src := openverseSource{}
+	if _, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage, MediaAudio}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(requests))
+	}
+	for _, r := range requests {
+		switch r.path {
+		case "/v1/images/":
+			if r.query.Get("excluded_source") != "" {
+				t.Fatalf("images request excluded_source = %q, want absent", r.query.Get("excluded_source"))
+			}
+		case "/v1/audio/":
+			if r.query.Get("excluded_source") != "freesound" {
+				t.Fatalf("audio request excluded_source = %q, want freesound", r.query.Get("excluded_source"))
+			}
+		default:
+			t.Fatalf("unexpected path %q", r.path)
+		}
+	}
+}
+
+// TestParseOpenverseDropsFreesound builds a copy of the audio fixture in
+// memory with the first item's source set to "freesound" and verifies the
+// client-side filter drops it while keeping the rest and their ranks.
+func TestParseOpenverseDropsFreesound(t *testing.T) {
+	var resp struct {
+		Results []map[string]any `json:"results"`
+	}
+	if err := json.Unmarshal(readFixture(t, "openverse-audio-sunset.json"), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Results) == 0 {
+		t.Fatal("fixture has no results")
+	}
+	resp.Results[0]["source"] = "freesound"
+	body, err := json.Marshal(resp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := parseOpenverseResults(MediaAudio, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	if results[0].title != "Jazzy Sunset" || results[0].rank != 2 {
+		t.Fatalf("result = %#v", results[0])
 	}
 }

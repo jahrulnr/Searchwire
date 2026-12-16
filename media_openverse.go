@@ -60,6 +60,14 @@ func openverseQueryKind(ctx context.Context, f *fetcher, endpoint string, kind M
 	q := u.Query()
 	q.Set("q", query)
 	q.Set("page_size", strconv.Itoa(pageSize))
+	// Freesound is excluded on the audio endpoint only: its API terms allow
+	// non-commercial use only, and freesound is not an image source, so the
+	// images endpoint rejects the parameter with HTTP 400. The client-side
+	// source check in parseOpenverseResults is the fallback if the
+	// parameter is ignored.
+	if kind == MediaAudio {
+		q.Set("excluded_source", "freesound")
+	}
 	u.RawQuery = q.Encode()
 
 	body, err := mediaGetJSON(ctx, f, openverseProvider, u.String())
@@ -76,6 +84,7 @@ type openverseResponse struct {
 type openverseItem struct {
 	Title             string  `json:"title"`
 	ForeignLandingURL string  `json:"foreign_landing_url"`
+	Source            string  `json:"source"`
 	URL               string  `json:"url"`
 	Thumbnail         string  `json:"thumbnail"`
 	Creator           string  `json:"creator"`
@@ -98,7 +107,7 @@ func parseOpenverseResults(kind MediaKind, body []byte) ([]mediaSourceResult, er
 	results := make([]mediaSourceResult, 0, len(resp.Results))
 	for i, item := range resp.Results {
 		pageURL := strings.TrimSpace(item.ForeignLandingURL)
-		if pageURL == "" {
+		if pageURL == "" || strings.EqualFold(strings.TrimSpace(item.Source), "freesound") {
 			continue
 		}
 		result := mediaSourceResult{

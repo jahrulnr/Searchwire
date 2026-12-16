@@ -62,9 +62,10 @@ func TestLiveFetchLLMsTxt(t *testing.T) {
 }
 
 // TestLiveSearchMedia exercises the search_media tool against the live
-// Openverse and Wikimedia Commons APIs and writes each tool output document
-// to /tmp/searchwire-281/evidence/ as release evidence. "birdsong" returns no
-// Commons VIDEO files, so the video run uses "timelapse".
+// media provider APIs and writes each tool output document under
+// SEARCHWIRE_EVIDENCE_DIR (default /tmp/searchwire-281/evidence/) as release
+// evidence. "birdsong" returns no Commons VIDEO files, so the video run
+// uses "timelapse".
 func TestLiveSearchMedia(t *testing.T) {
 	if os.Getenv("SEARCHWIRE_LIVE") != "1" {
 		t.Skip("set SEARCHWIRE_LIVE=1 to run live network smoke test")
@@ -84,7 +85,10 @@ func TestLiveSearchMedia(t *testing.T) {
 		t.Fatal("search_media tool not registered")
 	}
 
-	dir := "/tmp/searchwire-281/evidence"
+	dir := os.Getenv("SEARCHWIRE_EVIDENCE_DIR")
+	if dir == "" {
+		dir = "/tmp/searchwire-281/evidence"
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +98,7 @@ func TestLiveSearchMedia(t *testing.T) {
 	}{
 		{"image.json", `{"query":"sunset","kinds":["image"]}`},
 		{"audio.json", `{"query":"birdsong","kinds":["audio"]}`},
-		{"video.json", `{"query":"timelapse","kinds":["video"],"sources":["commons"]}`},
+		{"video.json", `{"query":"timelapse","kinds":["video"]}`},
 	}
 	for _, run := range runs {
 		raw, err := def.Run(ctx, json.RawMessage(run.args))

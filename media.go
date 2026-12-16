@@ -486,9 +486,17 @@ func fuseMediaResults(outcomes []mediaSourceOutcome, kinds []MediaKind, limit in
 	return results
 }
 
-// mediaSourcesFromConfig registers the built-in media sources.
-func mediaSourcesFromConfig(Config) []mediaSource {
-	return []mediaSource{openverseSource{}, commonsSource{}}
+// mediaSourcesFromConfig registers the built-in media sources. Keyed
+// providers join only when their key resolves and they are not disabled.
+func mediaSourcesFromConfig(cfg Config) []mediaSource {
+	sources := []mediaSource{openverseSource{}, commonsSource{}, internetArchiveSource{}}
+	if settings := cfg.Pixabay.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, pixabaySource{apiKey: settings.apiKey})
+	}
+	if settings := cfg.Pexels.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, pexelsSource{apiKey: settings.apiKey})
+	}
+	return sources
 }
 
 // newSearcherWithMediaSources is used by package tests to inject fake media

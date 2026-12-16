@@ -1,0 +1,31 @@
+{
+  "responseHeader": {
+    "status": 0,
+    "QTime": 67,
+    "params": {
+      "query": "(text:sunset OR text:sunset OR text__reviews:sunset) AND mediatype:image",
+      "qin": "sunset AND mediatype:(image)",
+      "fields": "identifier,title,creator,licenseurl,mediatype,width,height",
+      "wt": "json",
+      "rows": 50,
+      "start": 0
+    }
+  },
+  "response": {
+    "numFound": 4437,
+    "start": 0,
+    "docs": [
+      {
+        "identifier": "tivi-matev-3.9.9.2-sunset-tv-mate_202212",
+        "mediatype": "image",
+        "title": "Tivi Mate(v 3.9.9.2) Sunset Tv Mate"
+      },
+      {
+        "creator": "Krista Raina Dandridge-Barnett",
+        "identifier": "screenshot-2023-06-21-1.50.05-pm",
+        "mediatype": "image",
+        "title": "KRISTA RAINA™ Sunset Glass exclusively designed by Krista Raina Dandridge-Barnett. KRISTA RAINA™ is a Trademark of Krista Raina Dandridge-Barnett."
+      }
+    ]
+  }
+}

@@ -166,10 +166,13 @@ The same `Limit` value bounds both what each source is asked for and how many fu
 
 ### Media search
 
-- Openverse: anonymous access, no key. Images and audio. The anonymous tier allows 100 requests per minute and 1000 per day (headers observed 2026-12-16). On HTTP 429 the adapter waits for Retry-After, capped at 10 seconds, retries once, then reports the error for that source.
+- Openverse: anonymous access, no key. Images and audio. The anonymous tier allows 100 requests per minute and 1000 per day (headers observed 2026-12-16). Freesound items are dropped from every result, because Freesound's API terms allow non-commercial use only. On HTTP 429 the adapter waits for Retry-After, capped at 10 seconds, retries once, then reports the error for that source.
 - Wikimedia Commons: no key. Images, audio, and video. The request identifies searchwire through its User-Agent. On HTTP 429 the same retry rule applies.
-- Licence: every result has licenseKind (normalised) and licenseRaw (the provider's own string). licenseKind values: cc0, public-domain, cc-by, cc-by-sa, cc-by-nc, cc-by-nd, cc-by-nc-sa, cc-by-nc-nd, other, unknown. Show the attribution with any use.
-- Freesound is not a default source: its API terms allow non-commercial use only, unless the licensee has a commercial licence.
+- Internet Archive: no key. Images, audio, and video (mediatype image, audio, and movies). Licences are read from the item's licenseurl. Limits are not documented; the same retry rule applies on HTTP 429.
+- Pixabay: a free key, from the environment variable PIXABAY_API_KEY or Config.Pixabay. Images and videos. Pixabay allows 100 requests per 60 seconds per key. Its documentation asks for results to be cached for 24 hours. searchwire does not cache; the caller owns the cache. The source is registered only when a key resolves.
+- Pexels: a free key, from the environment variable PEXELS_API_KEY or Config.Pexels. Images and videos. Pexels allows 200 requests per hour and 20,000 per month. The source is registered only when a key resolves.
+- Licence: every result has licenseKind (normalised) and licenseRaw (the provider's own string, or the Creative Commons code the provider's licence URL names). licenseKind values: cc0, public-domain, cc-by, cc-by-sa, cc-by-nc, cc-by-nd, cc-by-nc-sa, cc-by-nc-nd, other, unknown. Pixabay and Pexels licences are not Creative Commons, so they appear as other with the provider's licence name. Show the attribution with any use of the media.
+- Freesound is not a default source. Its API terms allow non-commercial use only, unless the licensee holds a commercial licence. searchwire does not query Freesound directly.
 - Limitation: kind filtering runs after the provider's text search, so a query can return fewer results of one kind than the limit.
 
 ### Defaults
@@ -224,8 +227,10 @@ type ToolDef struct {
 MCP tool emits. Names are exported as `ToolSearch`, `ToolFetch`,
 `ToolSearchMedia`, `ToolAnswer` so hosts can filter without string literals.
 `search_media` takes `query` plus optional `kinds` (`image`, `audio`,
-`video`), `limit` (per kind), and `sources` (`openverse`, `commons`). Tool
-errors are redacted of every credential the Searcher resolved at construction.
+`video`), `limit` (per kind), and `sources` (`openverse`, `commons`,
+`internetarchive`, `pixabay`, `pexels`). Only sources that are registered
+appear in the schema's enum. Tool errors are redacted of every credential
+the Searcher resolved at construction.
 
 Note that `answer` delegates to a provider-side model (OpenRouter, OpenAI,
 OmniRoute, ...) — hosts that want their *own* model to reason over results
@@ -251,7 +256,7 @@ searchwire-mcp
 |------|-------|--------|
 | `search` | `{ "query": string, "limit"?: number (1–50), "sources"?: string[] }` | Compact JSON: `query`, `results[]` (`title`, `url`, `snippet` ≤320 bytes, `sources`, `score` rounded to 3 decimals), `errors[]` (`source`, `error`), `warnings[]` |
 | `fetch` | `{ "url": string, "max_bytes"?: number }` | Page JSON (`url`, `finalUrl`, `statusCode`, `contentType`, `title`, `text`, `links`, `headers`, `redirects`, `truncated`, `bytes`, `describedBy`, `markdownAlt`, `markdownAltUsed?`, `llmsTxt?`, `tempFile?`); `text` keeps block structure (markdown-style headings, `- ` list items, fenced `<pre>` code with indentation), `links[]` (`text`, `href`) are absolute, deduplicated, and exclude same-page anchors |
-| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–50 per kind), "sources"?: string[] (openverse, commons) }` | Media JSON: `query`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
+| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–50 per kind), "sources"?: string[] (openverse, commons, internetarchive, pixabay, pexels) }` | Media JSON: `query`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
 | `answer` | `{ "question": string, "provider"?: string }` | Answer JSON (`question`, `answer`, `provider`, `searchStatus`); registered only when an answer-provider key is available |
 
 Tool names drop the `searchwire_` prefix because the MCP server name already carries it. Clients address tools as `<server-name>.<tool>` (e.g. `searchwire.search`); a prefixed tool name would be doubly redundant (`searchwire.searchwire_search`). The same applies if you mount this server under a different MCP client with its own namespace.
@@ -321,6 +326,8 @@ configuration or its env var.
 | `STACKEXCHANGE_API_KEY` | library | Optional Stack Exchange app key (raises the keyless ~300 requests/day quota to 10,000) |
 | `SERPER_API_KEY` | library | Optional Serper.dev API key; enables the Serper.dev source |
 | `TAVILY_API_KEY` | library | Optional Tavily API key; enables the Tavily source |
+| `PIXABAY_API_KEY` | library | Free key for Pixabay media; Pixabay is registered only when it resolves. Set `Config.Pixabay.APIKey` or `APIKeyEnv` to override |
+| `PEXELS_API_KEY` | library | Free key for Pexels media; Pexels is registered only when it resolves. Set `Config.Pexels.APIKey` or `APIKeyEnv` to override |
 | `SEARCHWIRE_LIMIT` | adapter | Default result limit (int; unset = library default) |
 | `SEARCHWIRE_TIMEOUT` | adapter | HTTP client timeout as a Go duration string (e.g. `10s`; unset = library default) |
 | `SEARCHWIRE_ANSWER_TIMEOUT` | adapter | Answer HTTP timeout (e.g. `60s`); overrides `SEARCHWIRE_TIMEOUT` for answers |

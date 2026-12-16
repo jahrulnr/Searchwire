@@ -27,7 +27,13 @@ var mediaSleep = func(ctx context.Context, d time.Duration) error {
 // the rate-limit error. Any other non-2xx status returns the HTTPError
 // unchanged.
 func mediaGetJSON(ctx context.Context, f *fetcher, provider, rawURL string) ([]byte, error) {
-	body, err := f.get(ctx, rawURL, "application/json", []string{"application/json"})
+	return mediaGetJSONWithHeaders(ctx, f, provider, rawURL, nil)
+}
+
+// mediaGetJSONWithHeaders is mediaGetJSON with extra request headers, for
+// providers that authenticate through a header instead of the query string.
+func mediaGetJSONWithHeaders(ctx context.Context, f *fetcher, provider, rawURL string, headers http.Header) ([]byte, error) {
+	body, err := f.getWithHeaders(ctx, rawURL, "application/json", []string{"application/json"}, headers)
 	if err == nil {
 		return body, nil
 	}
@@ -47,7 +53,7 @@ func mediaGetJSON(ctx context.Context, f *fetcher, provider, rawURL string) ([]b
 		return nil, err
 	}
 
-	body, err = f.get(ctx, rawURL, "application/json", []string{"application/json"})
+	body, err = f.getWithHeaders(ctx, rawURL, "application/json", []string{"application/json"}, headers)
 	if err == nil {
 		return body, nil
 	}

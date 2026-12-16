@@ -128,7 +128,7 @@ func TestSearchMediaToolListedWithContractDescription(t *testing.T) {
 	clearAnswerProviderKeys(t)
 	defs := New(Config{}).Tools()
 	def := findDef(t, defs, ToolSearchMedia)
-	want := "Search openly licensed images, audio, and video on Openverse and Wikimedia Commons. " +
+	want := "Search openly licensed images, audio, and video across the media sources enabled on this server. " +
 		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
 		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
 		"Use the search tool for web pages."
@@ -242,6 +242,57 @@ func TestSearchMediaToolUnknownKindWarnsAndRuns(t *testing.T) {
 	if !found {
 		t.Fatalf("warnings = %#v", out.Warnings)
 	}
+}
+
+// TestSearchMediaToolSchemaListsRegisteredSources verifies the sources
+// enum in the search_media schema names exactly the registered media
+// sources: the three keyless ones without keys, all five once the keyed
+// providers resolve.
+func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
+	mediaSourceNames := func(t *testing.T, cfg Config) []string {
+		t.Helper()
+		def := findDef(t, New(cfg).Tools(), ToolSearchMedia)
+		var schema map[string]any
+		if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+			t.Fatal(err)
+		}
+		props, _ := schema["properties"].(map[string]any)
+		sources, _ := props["sources"].(map[string]any)
+		desc, _ := sources["description"].(string)
+		const marker = "Available: "
+		i := strings.Index(desc, marker)
+		if i < 0 {
+			t.Fatalf("sources description missing %q: %q", marker, desc)
+		}
+		rest := desc[i+len(marker):]
+		if j := strings.Index(rest, "."); j >= 0 {
+			rest = rest[:j]
+		}
+		return strings.Split(rest, ", ")
+	}
+
+	t.Run("keyless only", func(t *testing.T) {
+		t.Setenv("PIXABAY_API_KEY", "")
+		t.Setenv("PEXELS_API_KEY", "")
+		got := mediaSourceNames(t, Config{})
+		want := []string{"openverse", "commons", "internetarchive"}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("sources = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("with keys", func(t *testing.T) {
+		t.Setenv("PIXABAY_API_KEY", "")
+		t.Setenv("PEXELS_API_KEY", "")
+		got := mediaSourceNames(t, Config{
+			Pixabay: PixabayConfig{APIKey: "x"},
+			Pexels:  PexelsConfig{APIKey: "y"},
+		})
+		want := []string{"openverse", "commons", "internetarchive", "pixabay", "pexels"}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("sources = %v, want %v", got, want)
+		}
+	})
 }
 
 func TestFetchToolRunDecodesArgsAndReturnsJSON(t *testing.T) {

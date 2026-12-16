@@ -66,7 +66,7 @@ const (
 		"The answer is composed by the configured provider's own model. " +
 		"searchStatus reports observed search activity; not_observed or unknown does not establish grounding. " +
 		"This tool is only exposed when a provider API key is configured."
-	searchMediaToolDescription = "Search openly licensed images, audio, and video on Openverse and Wikimedia Commons. " +
+	searchMediaToolDescription = "Search openly licensed images, audio, and video across the media sources enabled on this server. " +
 		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
 		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
 		"Use the search tool for web pages."

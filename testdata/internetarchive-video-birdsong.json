@@ -1,0 +1,31 @@
+{
+  "responseHeader": {
+    "status": 0,
+    "QTime": 187,
+    "params": {
+      "query": "(text:birdsong OR text:birdsong OR text__reviews:birdsong) AND mediatype:movies",
+      "qin": "birdsong AND mediatype:(movies)",
+      "fields": "identifier,title,creator,licenseurl,mediatype,width,height",
+      "wt": "json",
+      "rows": 50,
+      "start": 0
+    }
+  },
+  "response": {
+    "numFound": 337,
+    "start": 0,
+    "docs": [
+      {
+        "creator": "Funny or Die",
+        "identifier": "funny_or_die_video_137f1ed661",
+        "mediatype": "movies",
+        "title": "Funny or Die Video 137f1ed661: NIGHT SCHOOL - the music video!"
+      },
+      {
+        "identifier": "BBC1_20120129_222500_BBC_News",
+        "mediatype": "movies",
+        "title": "BBC News : BBC1 : January 29, 2012 10:25pm-10:40pm GMT"
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "responseHeader": {
+    "status": 0,
+    "QTime": 50,
+    "params": {
+      "query": "(text:birdsong OR text:birdsong OR text__reviews:birdsong) AND mediatype:audio",
+      "qin": "birdsong AND mediatype:(audio)",
+      "fields": "identifier,title,creator,licenseurl,mediatype,width,height",
+      "wt": "json",
+      "rows": 50,
+      "start": 0
+    }
+  },
+  "response": {
+    "numFound": 1708,
+    "start": 0,
+    "docs": [
+      {
+        "creator": "Alex Kentucky",
+        "identifier": "2pj8bqhjiohmqpayjxeipnllxz25odleabnpz46n",
+        "mediatype": "audio",
+        "title": "147.DEEPFUSION @ IBIZAGLOBALRADIO (Alex Kentucky) 25/09/18"
+      },
+      {
+        "creator": "Writer Unleashed",
+        "identifier": "hq4xzz0n0gcnv9nmjjovtlghkgngdbk2hfpp5cqe",
+        "mediatype": "audio",
+        "title": "How to Intensify Your Story's Drama"
+      }
+    ]
+  }
+}

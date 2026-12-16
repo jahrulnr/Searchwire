@@ -154,6 +154,8 @@ func secretsFromConfig(cfg Config) []string {
 	add(cfg.XAI.resolved().apiKey)
 	add(cfg.OmniRoute.resolved().apiKey)
 	add(cfg.OpenCode.resolved().apiKey)
+	add(cfg.Pixabay.resolved().apiKey)
+	add(cfg.Pexels.resolved().apiKey)
 	return secrets
 }
 

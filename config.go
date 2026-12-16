@@ -33,7 +33,12 @@ type Config struct {
 	Brave  BraveConfig
 	Serper SerperConfig
 	Tavily TavilyConfig
-	GitHub GitHubConfig
+	// Pixabay and Pexels are keyed media sources (image and video). Each is
+	// registered only when its API key resolves (PIXABAY_API_KEY /
+	// PEXELS_API_KEY by default) and Enabled is not explicitly false.
+	Pixabay PixabayConfig
+	Pexels  PexelsConfig
+	GitHub  GitHubConfig
 	// StackExchange and HackerNews are keyless developer-focused sources,
 	// enabled by default.
 	StackExchange StackExchangeConfig
@@ -113,6 +118,33 @@ type TavilyConfig struct {
 	APIKey string
 	// APIKeyEnv names the environment variable for APIKey
 	// (default TAVILY_API_KEY).
+	APIKeyEnv string
+}
+
+// PixabayConfig controls the Pixabay image and video media source. Registered
+// only when a key resolves and Enabled is not explicitly false.
+type PixabayConfig struct {
+	// Enabled registers the Pixabay media source. Default true.
+	Enabled *bool
+
+	// APIKey is sent as the `key` query parameter; when empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey
+	// (default PIXABAY_API_KEY).
+	APIKeyEnv string
+}
+
+// PexelsConfig controls the Pexels image and video media source. Registered
+// only when a key resolves and Enabled is not explicitly false.
+type PexelsConfig struct {
+	// Enabled registers the Pexels media source. Default true.
+	Enabled *bool
+
+	// APIKey is sent raw in the Authorization header, with no "Bearer" prefix;
+	// when empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey
+	// (default PEXELS_API_KEY).
 	APIKeyEnv string
 }
 
@@ -460,6 +492,16 @@ type tavilySettings struct {
 	apiKey  string
 }
 
+type pixabaySettings struct {
+	enabled bool
+	apiKey  string
+}
+
+type pexelsSettings struct {
+	enabled bool
+	apiKey  string
+}
+
 type llmAnswerSettings struct {
 	apiKey string
 	model  string
@@ -521,6 +563,24 @@ func (t TavilyConfig) resolved() tavilySettings {
 		}
 		settings.apiKey = strings.TrimSpace(os.Getenv(env))
 	}
+	return settings
+}
+
+func (p PixabayConfig) resolved() pixabaySettings {
+	settings := pixabaySettings{enabled: true}
+	if p.Enabled != nil {
+		settings.enabled = *p.Enabled
+	}
+	settings.apiKey = keyFromConfigOrEnv(p.APIKey, p.APIKeyEnv, "PIXABAY_API_KEY")
+	return settings
+}
+
+func (p PexelsConfig) resolved() pexelsSettings {
+	settings := pexelsSettings{enabled: true}
+	if p.Enabled != nil {
+		settings.enabled = *p.Enabled
+	}
+	settings.apiKey = keyFromConfigOrEnv(p.APIKey, p.APIKeyEnv, "PEXELS_API_KEY")
 	return settings
 }
 
