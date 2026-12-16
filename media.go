@@ -496,6 +496,9 @@ func mediaSourcesFromConfig(cfg Config) []mediaSource {
 	if settings := cfg.Pexels.resolved(); settings.enabled && settings.apiKey != "" {
 		sources = append(sources, pexelsSource{apiKey: settings.apiKey})
 	}
+	if settings := cfg.YouTube.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, youtubeSource{apiKey: settings.apiKey})
+	}
 	return sources
 }
 

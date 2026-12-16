@@ -156,6 +156,7 @@ func secretsFromConfig(cfg Config) []string {
 	add(cfg.OpenCode.resolved().apiKey)
 	add(cfg.Pixabay.resolved().apiKey)
 	add(cfg.Pexels.resolved().apiKey)
+	add(cfg.YouTube.resolved().apiKey)
 	return secrets
 }
 

@@ -221,6 +221,7 @@ func TestPixabayErrorEnvelope(t *testing.T) {
 func TestMediaSourcesRegistration(t *testing.T) {
 	t.Setenv("PIXABAY_API_KEY", "")
 	t.Setenv("PEXELS_API_KEY", "")
+	t.Setenv("YOUTUBE_API_KEY", "")
 
 	names := func(cfg Config) []string {
 		var out []string
@@ -246,12 +247,14 @@ func TestMediaSourcesRegistration(t *testing.T) {
 	assertNames(names(Config{
 		Pixabay: PixabayConfig{APIKey: "x"},
 		Pexels:  PexelsConfig{APIKey: "y"},
-	}), []string{"openverse", "commons", "internetarchive", "pixabay", "pexels"})
+		YouTube: YouTubeConfig{APIKey: "z"},
+	}), []string{"openverse", "commons", "internetarchive", "pixabay", "pexels", "youtube"})
 
 	disabled := false
 	assertNames(names(Config{
 		Pixabay: PixabayConfig{APIKey: "x", Enabled: &disabled},
 		Pexels:  PexelsConfig{APIKey: "y", Enabled: &disabled},
+		YouTube: YouTubeConfig{APIKey: "z", Enabled: &disabled},
 	}), []string{"openverse", "commons", "internetarchive"})
 }
 

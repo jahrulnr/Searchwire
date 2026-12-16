@@ -66,9 +66,11 @@ const (
 		"The answer is composed by the configured provider's own model. " +
 		"searchStatus reports observed search activity; not_observed or unknown does not establish grounding. " +
 		"This tool is only exposed when a provider API key is configured."
-	searchMediaToolDescription = "Search openly licensed images, audio, and video across the media sources enabled on this server. " +
+	searchMediaToolDescription = "Search images, audio, and video across the media sources enabled on this server. " +
 		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
-		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
+		"and check the licence before reuse. YouTube results are references only, with a link to the video page and a thumbnail; " +
+		"a YouTube result is openly licensed only when its licenseKind is cc-by. " +
+		"This tool returns links and thumbnails; it does not download media. " +
 		"Use the search tool for web pages."
 )
 

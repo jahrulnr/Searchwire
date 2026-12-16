@@ -1,0 +1,74 @@
+{
+  "_comment": "Response shape per https://developers.google.com/youtube/v3/docs/videos (accessed 2026-12-16). Built from the documented sample structure for part=status,contentDetails, not a live capture. Item jfKfPfyJRdk intentionally omits status to exercise the missing-licence case; oHg5SJYRHA0 (in youtube_search.json) is intentionally absent to exercise the dropped-id rule.",
+  "kind": "youtube#videoListResponse",
+  "etag": "Etag-videos-fixture",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "etag": "Etag-video-1",
+      "id": "aqz-KE-bpKQ",
+      "contentDetails": {
+        "duration": "PT10M34S",
+        "dimension": "2D",
+        "definition": "hd",
+        "caption": "false",
+        "licensedContent": false,
+        "contentRating": {},
+        "projection": "rectangular",
+        "hasCustomThumbnail": false
+      },
+      "status": {
+        "uploadStatus": "processed",
+        "privacyStatus": "public",
+        "license": "creativeCommon",
+        "embeddable": true,
+        "publicStatsViewable": true,
+        "madeForKids": false,
+        "selfDeclaredMadeForKids": false
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "Etag-video-2",
+      "id": "dQw4w9WgXcQ",
+      "contentDetails": {
+        "duration": "PT3M33S",
+        "dimension": "2D",
+        "definition": "hd",
+        "caption": "false",
+        "licensedContent": false,
+        "contentRating": {},
+        "projection": "rectangular",
+        "hasCustomThumbnail": false
+      },
+      "status": {
+        "uploadStatus": "processed",
+        "privacyStatus": "public",
+        "license": "youtube",
+        "embeddable": true,
+        "publicStatsViewable": true,
+        "madeForKids": false,
+        "selfDeclaredMadeForKids": false
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "Etag-video-3",
+      "id": "jfKfPfyJRdk",
+      "contentDetails": {
+        "duration": "PT1H2M3S",
+        "dimension": "2D",
+        "definition": "hd",
+        "caption": "false",
+        "licensedContent": false,
+        "contentRating": {},
+        "projection": "rectangular",
+        "hasCustomThumbnail": false
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 3,
+    "resultsPerPage": 3
+  }
+}

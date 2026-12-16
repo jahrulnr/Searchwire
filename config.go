@@ -33,11 +33,13 @@ type Config struct {
 	Brave  BraveConfig
 	Serper SerperConfig
 	Tavily TavilyConfig
-	// Pixabay and Pexels are keyed media sources (image and video). Each is
+	// Pixabay, Pexels, and YouTube are keyed media sources. Each is
 	// registered only when its API key resolves (PIXABAY_API_KEY /
-	// PEXELS_API_KEY by default) and Enabled is not explicitly false.
+	// PEXELS_API_KEY / YOUTUBE_API_KEY by default) and Enabled is not
+	// explicitly false.
 	Pixabay PixabayConfig
 	Pexels  PexelsConfig
+	YouTube YouTubeConfig
 	GitHub  GitHubConfig
 	// StackExchange and HackerNews are keyless developer-focused sources,
 	// enabled by default.
@@ -145,6 +147,17 @@ type PexelsConfig struct {
 	APIKey string
 	// APIKeyEnv names the environment variable for APIKey
 	// (default PEXELS_API_KEY).
+	APIKeyEnv string
+}
+
+// YouTubeConfig enables the YouTube video reference source. It is only
+// registered when a key resolves and Enabled is not explicitly false.
+type YouTubeConfig struct {
+	// Enabled registers the YouTube media source. Default true.
+	Enabled *bool
+	// APIKey is sent as the key query parameter; when empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey. Default YOUTUBE_API_KEY.
 	APIKeyEnv string
 }
 
@@ -502,6 +515,11 @@ type pexelsSettings struct {
 	apiKey  string
 }
 
+type youTubeSettings struct {
+	enabled bool
+	apiKey  string
+}
+
 type llmAnswerSettings struct {
 	apiKey string
 	model  string
@@ -581,6 +599,15 @@ func (p PexelsConfig) resolved() pexelsSettings {
 		settings.enabled = *p.Enabled
 	}
 	settings.apiKey = keyFromConfigOrEnv(p.APIKey, p.APIKeyEnv, "PEXELS_API_KEY")
+	return settings
+}
+
+func (y YouTubeConfig) resolved() youTubeSettings {
+	settings := youTubeSettings{enabled: true}
+	if y.Enabled != nil {
+		settings.enabled = *y.Enabled
+	}
+	settings.apiKey = keyFromConfigOrEnv(y.APIKey, y.APIKeyEnv, "YOUTUBE_API_KEY")
 	return settings
 }
 

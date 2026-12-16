@@ -1,0 +1,128 @@
+{
+  "_comment": "Response shape per https://developers.google.com/youtube/v3/docs/search/list (accessed 2026-12-16). Built from the documented sample structure, not a live capture; no YOUTUBE_API_KEY is available in this environment. Item oHg5SJYRHA0 is intentionally absent from youtube_videos.json to exercise the dropped-id rule.",
+  "kind": "youtube#searchListResponse",
+  "etag": "Etag-search-fixture",
+  "items": [
+    {
+      "kind": "youtube#searchResult",
+      "etag": "Etag-search-item-1",
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "aqz-KE-bpKQ"
+      },
+      "snippet": {
+        "publishedAt": "2017-05-04T22:53:17Z",
+        "channelId": "UCSMOQeBJ2RAmEC8wCgvXOVg",
+        "title": "Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film",
+        "description": "Big Buck Bunny tells the story of a giant rabbit with a heart bigger than himself.",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/aqz-KE-bpKQ/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/aqz-KE-bpKQ/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Blender",
+        "liveBroadcastContent": "none"
+      }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "etag": "Etag-search-item-2",
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "dQw4w9WgXcQ"
+      },
+      "snippet": {
+        "publishedAt": "2009-10-25T06:57:33Z",
+        "channelId": "UCuAXFkgsw1L7xaCfnd5JJOw",
+        "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+        "description": "The official video for \"Never Gonna Give You Up\" by Rick Astley.",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "medium": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Rick Astley",
+        "liveBroadcastContent": "none"
+      }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "etag": "Etag-search-item-3",
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "jfKfPfyJRdk"
+      },
+      "snippet": {
+        "publishedAt": "2017-02-10T08:00:00Z",
+        "channelId": "UCSJ4gkVC6NrvII8umztf0Ow",
+        "title": "lofi hip hop radio 📚 beats to relax/study to",
+        "description": "24/7 lofi hip hop radio.",
+        "thumbnails": {
+          "default": {
+            "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/default.jpg",
+            "width": 120,
+            "height": 90
+          },
+          "high": {
+            "url": "https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg",
+            "width": 480,
+            "height": 360
+          }
+        },
+        "channelTitle": "Lofi Girl",
+        "liveBroadcastContent": "none"
+      }
+    },
+    {
+      "kind": "youtube#searchResult",
+      "etag": "Etag-search-item-4",
+      "id": {
+        "kind": "youtube#video",
+        "videoId": "oHg5SJYRHA0"
+      },
+      "snippet": {
+        "publishedAt": "2010-09-27T22:45:19Z",
+        "channelId": "UCSMOQeBJ2RAmEC8wCgvXOVg",
+        "title": "Sintel - Official Trailer",
+        "description": "Sintel is an independently produced short film, initiated by the Blender Foundation.",
+        "thumbnails": {
+          "medium": {
+            "url": "https://i.ytimg.com/vi/oHg5SJYRHA0/mqdefault.jpg",
+            "width": 320,
+            "height": 180
+          }
+        },
+        "channelTitle": "Blender",
+        "liveBroadcastContent": "none"
+      }
+    }
+  ],
+  "pageInfo": {
+    "totalResults": 4,
+    "resultsPerPage": 4
+  }
+}

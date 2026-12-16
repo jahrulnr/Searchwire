@@ -128,9 +128,11 @@ func TestSearchMediaToolListedWithContractDescription(t *testing.T) {
 	clearAnswerProviderKeys(t)
 	defs := New(Config{}).Tools()
 	def := findDef(t, defs, ToolSearchMedia)
-	want := "Search openly licensed images, audio, and video across the media sources enabled on this server. " +
+	want := "Search images, audio, and video across the media sources enabled on this server. " +
 		"Every result has licenseKind, licenseRaw, and attribution: show the attribution with any use of the media, " +
-		"and check the licence before reuse. This tool returns links and thumbnails; it does not download media. " +
+		"and check the licence before reuse. YouTube results are references only, with a link to the video page and a thumbnail; " +
+		"a YouTube result is openly licensed only when its licenseKind is cc-by. " +
+		"This tool returns links and thumbnails; it does not download media. " +
 		"Use the search tool for web pages."
 	if def.Description != want {
 		t.Fatalf("description = %q", def.Description)
@@ -246,7 +248,7 @@ func TestSearchMediaToolUnknownKindWarnsAndRuns(t *testing.T) {
 
 // TestSearchMediaToolSchemaListsRegisteredSources verifies the sources
 // enum in the search_media schema names exactly the registered media
-// sources: the three keyless ones without keys, all five once the keyed
+// sources: the three keyless ones without keys, all six once the keyed
 // providers resolve.
 func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
 	mediaSourceNames := func(t *testing.T, cfg Config) []string {
@@ -274,6 +276,7 @@ func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
 	t.Run("keyless only", func(t *testing.T) {
 		t.Setenv("PIXABAY_API_KEY", "")
 		t.Setenv("PEXELS_API_KEY", "")
+		t.Setenv("YOUTUBE_API_KEY", "")
 		got := mediaSourceNames(t, Config{})
 		want := []string{"openverse", "commons", "internetarchive"}
 		if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -284,11 +287,13 @@ func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
 	t.Run("with keys", func(t *testing.T) {
 		t.Setenv("PIXABAY_API_KEY", "")
 		t.Setenv("PEXELS_API_KEY", "")
+		t.Setenv("YOUTUBE_API_KEY", "")
 		got := mediaSourceNames(t, Config{
 			Pixabay: PixabayConfig{APIKey: "x"},
 			Pexels:  PexelsConfig{APIKey: "y"},
+			YouTube: YouTubeConfig{APIKey: "z"},
 		})
-		want := []string{"openverse", "commons", "internetarchive", "pixabay", "pexels"}
+		want := []string{"openverse", "commons", "internetarchive", "pixabay", "pexels", "youtube"}
 		if strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Fatalf("sources = %v, want %v", got, want)
 		}
