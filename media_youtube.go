@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -33,23 +34,20 @@ func (youtubeSource) kinds() []MediaKind {
 	return []MediaKind{MediaVideo}
 }
 
-func (s youtubeSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
-	for _, kind := range kinds {
-		if kind == MediaVideo {
-			return youtubeSearchVideos(ctx, f, s.apiKey, query, limit)
-		}
+func (s youtubeSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
+	if slices.Contains(kinds, MediaVideo) {
+		return youtubeSearchVideos(ctx, f, s.apiKey, query, limit, page)
 	}
 	return nil, nil
 }
 
 // youtubeSearchVideos runs the two-call contract: search.list for the
 // snippet fields, then videos.list for status and contentDetails of the
-// returned ids. A failure of either call is one source error.
-func youtubeSearchVideos(ctx context.Context, f *fetcher, apiKey, query string, limit int) ([]mediaSourceResult, error) {
-	maxResults := limit
-	if maxResults < 1 {
-		maxResults = 1
-	}
+// returned ids. A failure of either call is one source error. YouTube has
+// no numeric pages, so page N asks for limit*N items and drops the first
+// (page-1)*limit of them.
+func youtubeSearchVideos(ctx context.Context, f *fetcher, apiKey, query string, limit, page int) ([]mediaSourceResult, error) {
+	maxResults := max(limit*page, 1)
 	if maxResults > youtubeMaxResults {
 		maxResults = youtubeMaxResults
 	}
@@ -74,6 +72,13 @@ func youtubeSearchVideos(ctx context.Context, f *fetcher, apiKey, query string, 
 	items, err := parseYouTubeSearchItems(body)
 	if err != nil {
 		return nil, err
+	}
+	drop := (page - 1) * limit
+	if drop > 0 {
+		if drop >= len(items) {
+			return nil, nil
+		}
+		items = items[drop:]
 	}
 	if len(items) == 0 {
 		return nil, nil

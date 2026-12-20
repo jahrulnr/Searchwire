@@ -32,14 +32,14 @@ func (openverseSource) kinds() []MediaKind {
 	return []MediaKind{MediaImage, MediaAudio}
 }
 
-func (openverseSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
+func (openverseSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
 	var results []mediaSourceResult
 	for _, kind := range kinds {
 		endpoint, ok := openverseEndpoints[kind]
 		if !ok {
 			continue
 		}
-		items, err := openverseQueryKind(ctx, f, endpoint, kind, query, limit)
+		items, err := openverseQueryKind(ctx, f, endpoint, kind, query, limit, page)
 		if err != nil {
 			return nil, err
 		}
@@ -48,18 +48,16 @@ func (openverseSource) searchMedia(ctx context.Context, f *fetcher, query string
 	return results, nil
 }
 
-func openverseQueryKind(ctx context.Context, f *fetcher, endpoint string, kind MediaKind, query string, limit int) ([]mediaSourceResult, error) {
+func openverseQueryKind(ctx context.Context, f *fetcher, endpoint string, kind MediaKind, query string, limit, page int) ([]mediaSourceResult, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("openverse: invalid endpoint %q: %w", endpoint, err)
 	}
-	pageSize := limit
-	if pageSize > openverseMaxPageSize {
-		pageSize = openverseMaxPageSize
-	}
+	pageSize := min(limit, openverseMaxPageSize)
 	q := u.Query()
 	q.Set("q", query)
 	q.Set("page_size", strconv.Itoa(pageSize))
+	q.Set("page", strconv.Itoa(page))
 	// Freesound is excluded on the audio endpoint only: its API terms allow
 	// non-commercial use only, and freesound is not an image source, so the
 	// images endpoint rejects the parameter with HTTP 400. The client-side

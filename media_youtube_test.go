@@ -3,8 +3,11 @@ package searchwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -165,7 +168,7 @@ func TestYouTubeRequestParams(t *testing.T) {
 		})}
 		f := newFetcher(client, "test-agent", 1<<20)
 		src := youtubeSource{apiKey: "test-key"}
-		if _, err := src.searchMedia(context.Background(), f, "timelapse", []MediaKind{MediaVideo}, tc.limit); err != nil {
+		if _, err := src.searchMedia(context.Background(), f, "timelapse", []MediaKind{MediaVideo}, tc.limit, 1); err != nil {
 			t.Fatal(err)
 		}
 		if len(requests) != 2 {
@@ -200,6 +203,96 @@ func TestYouTubeRequestParams(t *testing.T) {
 	}
 }
 
+// TestYouTubePaging verifies page N asks search.list for limit*N results
+// (capped at 50) and drops the first (page-1)*limit items: the videos.list
+// call and the returned results cover only the page's slice.
+func TestYouTubePaging(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		limit     int
+		page      int
+		wantMax   string
+		wantFirst string
+		wantCount int
+	}{
+		{"page 2 limit 5", 5, 2, "10", "vid-05", 5},
+		{"page 3 limit 20", 20, 3, "50", "vid-40", 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var searchMax, videoIDs string
+			client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				q := req.URL.Query()
+				switch req.URL.Path {
+				case "/youtube/v3/search":
+					searchMax = q.Get("maxResults")
+					n, _ := strconv.Atoi(searchMax)
+					var b strings.Builder
+					b.WriteString(`{"items":[`)
+					for i := range n {
+						if i > 0 {
+							b.WriteString(",")
+						}
+						fmt.Fprintf(&b, `{"id":{"videoId":"vid-%02d"},"snippet":{"title":"Video %02d","channelTitle":"Chan","thumbnails":{"medium":{"url":"https://img/%02d.jpg"}}}}`, i, i, i)
+					}
+					b.WriteString(`]}`)
+					return jsonResponse(http.StatusOK, b.String(), nil), nil
+				case "/youtube/v3/videos":
+					videoIDs = q.Get("id")
+					var b strings.Builder
+					b.WriteString(`{"items":[`)
+					for i, id := range strings.Split(videoIDs, ",") {
+						if i > 0 {
+							b.WriteString(",")
+						}
+						fmt.Fprintf(&b, `{"id":%q,"status":{"license":"youtube"},"contentDetails":{"duration":"PT1M"}}`, id)
+					}
+					b.WriteString(`]}`)
+					return jsonResponse(http.StatusOK, b.String(), nil), nil
+				}
+				return jsonResponse(http.StatusNotFound, "unexpected "+req.URL.Path, nil), nil
+			})}
+			f := newFetcher(client, "test-agent", 1<<20)
+			results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, tc.limit, tc.page)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if searchMax != tc.wantMax {
+				t.Fatalf("maxResults = %q, want %q", searchMax, tc.wantMax)
+			}
+			if len(results) != tc.wantCount {
+				t.Fatalf("results = %d, want %d", len(results), tc.wantCount)
+			}
+			if results[0].pageURL != "https://www.youtube.com/watch?v="+tc.wantFirst {
+				t.Fatalf("first pageURL = %q, want vid %s", results[0].pageURL, tc.wantFirst)
+			}
+			if strings.Contains(videoIDs, "vid-00") {
+				t.Fatalf("videos.list ids = %q, want dropped prefix excluded", videoIDs)
+			}
+		})
+	}
+}
+
+// TestYouTubePagePastEnd verifies a page beyond the available items returns
+// no results and makes no videos.list call.
+func TestYouTubePagePastEnd(t *testing.T) {
+	paths := 0
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		paths++
+		return jsonResponse(http.StatusOK, `{"items":[{"id":{"videoId":"vid-00"},"snippet":{"title":"V","channelTitle":"C","thumbnails":{"medium":{"url":"u"}}}}]}`, nil), nil
+	})}
+	f := newFetcher(client, "test-agent", 1<<20)
+	results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 5, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 0 {
+		t.Fatalf("results = %#v", results)
+	}
+	if paths != 1 {
+		t.Fatalf("requests = %d, want only the search call", paths)
+	}
+}
+
 // TestYouTubeNoVideoKindNoCalls verifies the adapter makes no HTTP call
 // when the requested kinds do not include video.
 func TestYouTubeNoVideoKindNoCalls(t *testing.T) {
@@ -209,7 +302,7 @@ func TestYouTubeNoVideoKindNoCalls(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{}`, nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage, MediaAudio}, 10)
+	results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage, MediaAudio}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +323,7 @@ func TestYouTubeEmptySearchSkipsVideosCall(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"items":[]}`, nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10)
+	results, err := youtubeSource{apiKey: "k"}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +428,7 @@ func TestYouTubeErrorRedaction(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := youtubeSource{apiKey: key}
-	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10)
+	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -368,7 +461,7 @@ func TestYouTube429(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := youtubeSource{apiKey: "k"}
-	results, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10)
+	results, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +488,7 @@ func TestYouTube429RateLimited(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := youtubeSource{apiKey: "k"}
-	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10)
+	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -473,12 +566,7 @@ func TestYouTubeRegistration(t *testing.T) {
 		return out
 	}
 	has := func(list []string, name string) bool {
-		for _, n := range list {
-			if n == name {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(list, name)
 	}
 
 	if has(names(Config{}), "youtube") {

@@ -39,14 +39,14 @@ func (pixabaySource) kinds() []MediaKind {
 	return []MediaKind{MediaImage, MediaVideo}
 }
 
-func (s pixabaySource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
+func (s pixabaySource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
 	var results []mediaSourceResult
 	for _, kind := range kinds {
 		endpoint, ok := pixabayEndpoints[kind]
 		if !ok {
 			continue
 		}
-		items, err := pixabayQueryKind(ctx, f, s.apiKey, endpoint, kind, query, limit)
+		items, err := pixabayQueryKind(ctx, f, s.apiKey, endpoint, kind, query, limit, page)
 		if err != nil {
 			return nil, err
 		}
@@ -55,15 +55,12 @@ func (s pixabaySource) searchMedia(ctx context.Context, f *fetcher, query string
 	return results, nil
 }
 
-func pixabayQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, kind MediaKind, query string, limit int) ([]mediaSourceResult, error) {
+func pixabayQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, kind MediaKind, query string, limit, page int) ([]mediaSourceResult, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("pixabay: invalid endpoint %q: %w", endpoint, err)
 	}
-	perPage := limit
-	if perPage < pixabayMinPerPage {
-		perPage = pixabayMinPerPage
-	}
+	perPage := max(limit, pixabayMinPerPage)
 	if perPage > pixabayMaxPerPage {
 		perPage = pixabayMaxPerPage
 	}
@@ -71,6 +68,7 @@ func pixabayQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, 
 	q.Set("key", apiKey)
 	q.Set("q", query)
 	q.Set("per_page", strconv.Itoa(perPage))
+	q.Set("page", strconv.Itoa(page))
 	u.RawQuery = q.Encode()
 
 	body, err := mediaGetJSON(ctx, f, pixabayProvider, u.String())

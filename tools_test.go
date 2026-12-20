@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -133,6 +135,8 @@ func TestSearchMediaToolListedWithContractDescription(t *testing.T) {
 		"and check the licence before reuse. YouTube results are references only, with a link to the video page and a thumbnail; " +
 		"a YouTube result is openly licensed only when its licenseKind is cc-by. " +
 		"This tool returns links and thumbnails; it does not download media. " +
+		"Results come in pages: limit results per kind per page (default 5, max 20), and page (default 1) asks for the next ones; " +
+		"an empty results list on page 2 or later means there are no more. " +
 		"Use the search tool for web pages."
 	if def.Description != want {
 		t.Fatalf("description = %q", def.Description)
@@ -142,7 +146,7 @@ func TestSearchMediaToolListedWithContractDescription(t *testing.T) {
 		t.Fatal(err)
 	}
 	props, _ := schema["properties"].(map[string]any)
-	for _, field := range []string{"query", "kinds", "limit", "sources"} {
+	for _, field := range []string{"query", "kinds", "limit", "page", "sources"} {
 		if _, ok := props[field]; !ok {
 			t.Fatalf("schema missing %q: %v", field, props)
 		}
@@ -262,11 +266,11 @@ func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
 		sources, _ := props["sources"].(map[string]any)
 		desc, _ := sources["description"].(string)
 		const marker = "Available: "
-		i := strings.Index(desc, marker)
-		if i < 0 {
+		_, after, ok := strings.Cut(desc, marker)
+		if !ok {
 			t.Fatalf("sources description missing %q: %q", marker, desc)
 		}
-		rest := desc[i+len(marker):]
+		rest := after
 		if j := strings.Index(rest, "."); j >= 0 {
 			rest = rest[:j]
 		}
@@ -298,6 +302,174 @@ func TestSearchMediaToolSchemaListsRegisteredSources(t *testing.T) {
 			t.Fatalf("sources = %v, want %v", got, want)
 		}
 	})
+}
+
+// TestSearchMediaToolPageAndLimit verifies the tool resolves limit and
+// page into the provider request and echoes the resolved page: defaults
+// are limit 5 / page 1, and out-of-range values clamp instead of erroring.
+func TestSearchMediaToolPageAndLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     string
+		wantSize string
+		wantPage string
+		wantOut  int
+	}{
+		{"defaults", `{"query":"x"}`, "5", "1", 1},
+		{"clamped", `{"query":"x","limit":99,"page":99}`, "20", "10", 10},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got url.Values
+			client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/v1/images/" {
+					got = req.URL.Query()
+				}
+				return jsonResponse(http.StatusOK, `{"results":[]}`, nil), nil
+			})}
+			s := newSearcherWithMediaSources([]mediaSource{openverseSource{}}, Config{HTTPClient: client})
+			def := findDef(t, s.Tools(), ToolSearchMedia)
+			raw, err := def.Run(context.Background(), json.RawMessage(tc.args))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == nil {
+				t.Fatal("no openverse images request captured")
+			}
+			if got.Get("page_size") != tc.wantSize || got.Get("page") != tc.wantPage {
+				t.Fatalf("openverse query = %v, want page_size=%s page=%s", got, tc.wantSize, tc.wantPage)
+			}
+			var out toolSearchMediaOutput
+			if err := json.Unmarshal(raw, &out); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if out.Page != tc.wantOut {
+				t.Fatalf("output page = %d, want %d", out.Page, tc.wantOut)
+			}
+		})
+	}
+}
+
+// TestSearchMediaToolPageTwoRequests verifies page 2 reaches every source
+// through its native paging parameter: Openverse page, Internet Archive
+// page, Pixabay and Pexels page, and Commons sroffset equal to one
+// srlimit window.
+func TestSearchMediaToolPageTwoRequests(t *testing.T) {
+	queries := make(map[string]url.Values)
+	var mu sync.Mutex
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		key := req.URL.Host + req.URL.Path
+		mu.Lock()
+		queries[key] = req.URL.Query()
+		mu.Unlock()
+		switch {
+		case strings.HasSuffix(req.URL.Host, "openverse.org"):
+			return jsonResponse(http.StatusOK, `{"results":[]}`, nil), nil
+		case strings.HasSuffix(req.URL.Host, "wikimedia.org"):
+			return jsonResponse(http.StatusOK, `{"query":{"search":[]}}`, nil), nil
+		case strings.HasSuffix(req.URL.Host, "archive.org"):
+			return jsonResponse(http.StatusOK, `{"response":{"docs":[]}}`, nil), nil
+		case strings.HasSuffix(req.URL.Host, "pixabay.com"):
+			return jsonResponse(http.StatusOK, `{"hits":[]}`, nil), nil
+		case strings.HasSuffix(req.URL.Host, "pexels.com"):
+			if strings.Contains(req.URL.Path, "videos") {
+				return jsonResponse(http.StatusOK, `{"videos":[]}`, nil), nil
+			}
+			return jsonResponse(http.StatusOK, `{"photos":[]}`, nil), nil
+		}
+		return jsonResponse(http.StatusNotFound, "unexpected "+key, nil), nil
+	})}
+	s := newSearcherWithMediaSources([]mediaSource{
+		openverseSource{},
+		commonsSource{},
+		internetArchiveSource{},
+		pixabaySource{apiKey: "k"},
+		pexelsSource{apiKey: "k"},
+	}, Config{HTTPClient: client})
+	def := findDef(t, s.Tools(), ToolSearchMedia)
+	raw, err := def.Run(context.Background(), json.RawMessage(`{"query":"x","limit":5,"page":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out toolSearchMediaOutput
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Page != 2 {
+		t.Fatalf("output page = %d, want 2", out.Page)
+	}
+	for _, key := range []string{
+		"api.openverse.org/v1/images/",
+		"api.openverse.org/v1/audio/",
+		"archive.org/advancedsearch.php",
+		"pixabay.com/api/",
+		"pixabay.com/api/videos/",
+		"api.pexels.com/v1/search",
+		"api.pexels.com/v1/videos/search",
+		"commons.wikimedia.org/w/api.php",
+	} {
+		if _, ok := queries[key]; !ok {
+			t.Fatalf("no request captured for %s", key)
+		}
+	}
+	if got := queries["api.openverse.org/v1/images/"].Get("page"); got != "2" {
+		t.Fatalf("openverse page = %q", got)
+	}
+	if got := queries["api.openverse.org/v1/images/"].Get("page_size"); got != "5" {
+		t.Fatalf("openverse page_size = %q", got)
+	}
+	ia := queries["archive.org/advancedsearch.php"]
+	if got := ia.Get("page"); got != "2" {
+		t.Fatalf("internetarchive page = %q", got)
+	}
+	if got := ia.Get("rows"); got != "5" {
+		t.Fatalf("internetarchive rows = %q", got)
+	}
+	for _, key := range []string{"pixabay.com/api/", "pixabay.com/api/videos/"} {
+		q := queries[key]
+		if q.Get("page") != "2" || q.Get("per_page") != "5" {
+			t.Fatalf("%s query = %v", key, q)
+		}
+	}
+	for _, key := range []string{"api.pexels.com/v1/search", "api.pexels.com/v1/videos/search"} {
+		q := queries[key]
+		if q.Get("page") != "2" || q.Get("per_page") != "5" {
+			t.Fatalf("%s query = %v", key, q)
+		}
+	}
+	commons := queries["commons.wikimedia.org/w/api.php"]
+	if commons.Get("sroffset") != commons.Get("srlimit") {
+		t.Fatalf("commons sroffset = %q, srlimit = %q, want equal on page 2", commons.Get("sroffset"), commons.Get("srlimit"))
+	}
+}
+
+// TestSearchMediaToolSchemaPagingBounds verifies the search_media schema
+// caps limit at 20 and pages at 1–10 while the search tool keeps 50.
+func TestSearchMediaToolSchemaPagingBounds(t *testing.T) {
+	defs := New(Config{}).Tools()
+	schemaNumber := func(def ToolDef, prop, field string) float64 {
+		t.Helper()
+		var schema map[string]any
+		if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+			t.Fatal(err)
+		}
+		props, _ := schema["properties"].(map[string]any)
+		p, _ := props[prop].(map[string]any)
+		v, _ := p[field].(float64)
+		return v
+	}
+	media := findDef(t, defs, ToolSearchMedia)
+	if got := schemaNumber(media, "limit", "maximum"); got != toolMediaMaxLimit {
+		t.Fatalf("search_media limit.maximum = %v, want %d", got, toolMediaMaxLimit)
+	}
+	if got := schemaNumber(media, "page", "minimum"); got != 1 {
+		t.Fatalf("search_media page.minimum = %v, want 1", got)
+	}
+	if got := schemaNumber(media, "page", "maximum"); got != toolMediaMaxPage {
+		t.Fatalf("search_media page.maximum = %v, want %d", got, toolMediaMaxPage)
+	}
+	if got := schemaNumber(findDef(t, defs, ToolSearch), "limit", "maximum"); got != toolSearchMaxLimit {
+		t.Fatalf("search limit.maximum = %v, want %d", got, toolSearchMaxLimit)
+	}
 }
 
 func TestFetchToolRunDecodesArgsAndReturnsJSON(t *testing.T) {

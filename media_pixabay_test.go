@@ -120,7 +120,7 @@ func TestPixabayRequestParams(t *testing.T) {
 		})}
 		f := newFetcher(client, "test-agent", 1<<20)
 		src := pixabaySource{apiKey: "test-key"}
-		if _, err := src.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage}, tc.limit); err != nil {
+		if _, err := src.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage}, tc.limit, 1); err != nil {
 			t.Fatal(err)
 		}
 		if gotPath != "/api/" {
@@ -150,7 +150,7 @@ func TestPixabayTruncatesToLimit(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := pixabaySource{apiKey: "k"}
-	results, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 2)
+	results, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 2, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestPixabayErrorRedaction(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := pixabaySource{apiKey: key}
-	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10)
+	_, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10, 1)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -195,7 +195,7 @@ func TestPixabay429(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := pixabaySource{apiKey: "k"}
-	if _, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10); err != nil {
+	if _, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10, 1); err != nil {
 		t.Fatal(err)
 	}
 	if slept != time.Second {

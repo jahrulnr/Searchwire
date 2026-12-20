@@ -127,7 +127,7 @@ func TestOpenverseRequestParams(t *testing.T) {
 		}, nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	_, err := openverseSource{}.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage}, 50)
+	_, err := openverseSource{}.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage}, 50, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestOpenverseRequestExcludedSource(t *testing.T) {
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
 	src := openverseSource{}
-	if _, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage, MediaAudio}, 10); err != nil {
+	if _, err := src.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage, MediaAudio}, 10, 1); err != nil {
 		t.Fatal(err)
 	}
 	if len(requests) != 2 {

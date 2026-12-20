@@ -183,7 +183,7 @@ func TestCommonsSearchBatchesImageInfo(t *testing.T) {
 		if q.Get("list") == "search" {
 			var sb strings.Builder
 			sb.WriteString(`{"query":{"search":[`)
-			for i := 0; i < 120; i++ {
+			for i := range 120 {
 				if i > 0 {
 					sb.WriteString(",")
 				}
@@ -196,7 +196,7 @@ func TestCommonsSearchBatchesImageInfo(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"query":{"pages":{}}}`, nil)
 	})
 	f := newFetcher(client, "test-agent", 1<<20)
-	_, err := commonsSource{}.searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, 10)
+	_, err := commonsSource{}.searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestCommonsSearchSrlimit(t *testing.T) {
 			return jsonResponse(http.StatusOK, emptyCommonsSearch(), nil)
 		})
 		f := newFetcher(client, "test-agent", 1<<20)
-		if _, err := (commonsSource{}).searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, tc.limit); err != nil {
+		if _, err := (commonsSource{}).searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, tc.limit, 1); err != nil {
 			t.Fatal(err)
 		}
 		if gotSrlimit != tc.want {
@@ -247,7 +247,7 @@ func TestCommonsSearch429(t *testing.T) {
 		return jsonResponse(http.StatusOK, emptyCommonsSearch(), nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	results, err := commonsSource{}.searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, 10)
+	results, err := commonsSource{}.searchMedia(context.Background(), f, "test", []MediaKind{MediaImage}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

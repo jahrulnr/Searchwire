@@ -1,0 +1,5 @@
+{"files":[
+	{"name":"orig.avi","format":"Cinepack","source":"original"},
+	{"name":"a b 512kb.mp4","format":"512Kb MPEG4","source":"derivative"},
+	{"name":"a b.mp4","format":"h.264","source":"derivative"}
+]}

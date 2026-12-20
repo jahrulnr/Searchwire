@@ -7,15 +7,28 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const (
-	internetArchiveProvider   = "internetarchive"
-	internetArchiveEndpoint   = "https://archive.org/advancedsearch.php"
-	internetArchiveMaxRows    = 50
-	internetArchiveDetailsURL = "https://archive.org/details/"
-	internetArchiveImageURL   = "https://archive.org/services/img/"
+	internetArchiveProvider        = "internetarchive"
+	internetArchiveEndpoint        = "https://archive.org/advancedsearch.php"
+	internetArchiveMaxRows         = 50
+	internetArchiveDetailsURL      = "https://archive.org/details/"
+	internetArchiveImageURL        = "https://archive.org/services/img/"
+	internetArchiveMetadataURL     = "https://archive.org/metadata/"
+	internetArchiveDownloadURL     = "https://archive.org/download/"
+	internetArchiveMetadataWorkers = 6
 )
+
+// internetArchiveFormatPreferences lists, per kind, the metadata file
+// formats worth linking directly, best first. Matching is case-insensitive
+// but exact, so "JPEG Thumb" never satisfies "JPEG".
+var internetArchiveFormatPreferences = map[MediaKind][]string{
+	MediaVideo: {"h.264", "MPEG4", "512Kb MPEG4", "Ogg Video", "WebM", "Matroska"},
+	MediaAudio: {"VBR MP3", "MP3", "128Kbps MP3", "64Kbps MP3", "Ogg Vorbis", "Flac"},
+	MediaImage: {"JPEG", "PNG", "GIF"},
+}
 
 // internetArchiveSource searches the Internet Archive's advancedsearch
 // endpoint for openly licensed images, audio, and video. No key is needed.
@@ -27,7 +40,7 @@ func (internetArchiveSource) kinds() []MediaKind {
 	return []MediaKind{MediaImage, MediaAudio, MediaVideo}
 }
 
-func (internetArchiveSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
+func (internetArchiveSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
 	var mediaTypes []string
 	for _, kind := range kinds {
 		switch kind {
@@ -53,7 +66,7 @@ func (internetArchiveSource) searchMedia(ctx context.Context, f *fetcher, query 
 		q.Add("fl[]", field)
 	}
 	q.Set("rows", strconv.Itoa(min(limit, internetArchiveMaxRows)))
-	q.Set("page", "1")
+	q.Set("page", strconv.Itoa(page))
 	q.Set("output", "json")
 	u.RawQuery = q.Encode()
 
@@ -61,7 +74,81 @@ func (internetArchiveSource) searchMedia(ctx context.Context, f *fetcher, query 
 	if err != nil {
 		return nil, err
 	}
-	return parseInternetArchiveResults(body)
+	results, err := parseInternetArchiveResults(body)
+	if err != nil {
+		return nil, err
+	}
+	internetArchiveEnrichMedia(ctx, f, results)
+	return results, nil
+}
+
+// internetArchiveEnrichMedia fills in what the search rows cannot carry:
+// every result gets the item's thumbnail, and each mediaURL is resolved
+// through one metadata request per item, at most
+// internetArchiveMetadataWorkers in flight. Metadata failures are silent —
+// a result keeps an empty mediaURL rather than failing the search.
+func internetArchiveEnrichMedia(ctx context.Context, f *fetcher, results []mediaSourceResult) {
+	if len(results) == 0 {
+		return
+	}
+	sem := make(chan struct{}, internetArchiveMetadataWorkers)
+	var wg sync.WaitGroup
+	for i := range results {
+		escaped := strings.TrimPrefix(results[i].pageURL, internetArchiveDetailsURL)
+		if escaped == "" {
+			continue
+		}
+		results[i].thumbnailURL = internetArchiveImageURL + escaped
+		kind := results[i].kind
+		wg.Add(1)
+		go func(i int, escaped string, kind MediaKind) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			if mediaURL := internetArchiveMediaURL(ctx, f, escaped, kind); mediaURL != "" {
+				results[i].mediaURL = mediaURL
+			}
+		}(i, escaped, kind)
+	}
+	wg.Wait()
+}
+
+// internetArchiveMediaURL asks the item's metadata endpoint for its files
+// and returns the download URL of the best file for kind, or "" when the
+// request fails or no file's format is in the kind's preference list.
+func internetArchiveMediaURL(ctx context.Context, f *fetcher, escapedID string, kind MediaKind) string {
+	body, err := mediaGetJSON(ctx, f, internetArchiveProvider, internetArchiveMetadataURL+escapedID)
+	if err != nil {
+		return ""
+	}
+	var resp struct {
+		Files []struct {
+			Name   string `json:"name"`
+			Format string `json:"format"`
+			Source string `json:"source"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return ""
+	}
+	for _, format := range internetArchiveFormatPreferences[kind] {
+		for _, file := range resp.Files {
+			if file.Name != "" && strings.EqualFold(file.Format, format) {
+				return internetArchiveDownloadURL + escapedID + "/" + internetArchiveEscapePath(file.Name)
+			}
+		}
+	}
+	return ""
+}
+
+// internetArchiveEscapePath escapes each /-separated segment of a metadata
+// file name for use in a download URL.
+func internetArchiveEscapePath(name string) string {
+	segments := strings.Split(name, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	return strings.Join(segments, "/")
 }
 
 // internetArchiveDoc is one advancedsearch doc. Creator may be a string or

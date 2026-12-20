@@ -69,6 +69,13 @@ type MediaOptions struct {
 	// Limit caps the fused results returned per kind and bounds each
 	// source's requested count per kind. When <= 0, Config.Limit applies.
 	Limit int
+	// Page selects the 1-based page of results; zero or less means page 1.
+	// Each page holds up to Limit results per kind. Paging is stateless:
+	// every call re-queries the sources, so a result can repeat across
+	// pages when sources reorder, and exact paging holds only while Limit
+	// is at most each source's page-size cap (Openverse 20, which is why
+	// the tool caps limit at 20).
+	Page int
 	// Sources restricts the query to the named registered media sources.
 	// Names are matched case-insensitively after trimming whitespace;
 	// unknown names are ignored and reported in MediaResponse.Warnings.
@@ -91,7 +98,7 @@ type MediaResponse struct {
 type mediaSource interface {
 	name() string
 	kinds() []MediaKind
-	searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error)
+	searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error)
 }
 
 // mediaSourceResult is one raw media hit as a source reports it. rank is
@@ -147,6 +154,10 @@ func (s *Searcher) SearchMedia(ctx context.Context, query string, opts MediaOpti
 	}
 	if limit <= 0 {
 		limit = defaultLimit
+	}
+	page := opts.Page
+	if page <= 0 {
+		page = 1
 	}
 
 	registered := make(map[string]mediaSource, len(s.mediaSources))
@@ -246,7 +257,7 @@ func (s *Searcher) SearchMedia(ctx context.Context, query string, opts MediaOpti
 	for i, src := range fanSources {
 		go func(index int, src mediaSource, srcKinds []MediaKind) {
 			fetcher := newFetcher(s.httpClient, s.userAgent, s.maxRawResponseSize)
-			results, err := src.searchMedia(ctx, fetcher, query, srcKinds, limit)
+			results, err := src.searchMedia(ctx, fetcher, query, srcKinds, limit, page)
 			ch <- mediaSourceOutcome{index: index, name: src.name(), results: results, err: err}
 		}(i, src, fanKinds[i])
 	}
@@ -463,10 +474,7 @@ func fuseMediaResults(outcomes []mediaSourceOutcome, kinds []MediaKind, limit in
 			}
 			return a.result.PageURL < b.result.PageURL
 		})
-		count := limit
-		if count > len(candidates) {
-			count = len(candidates)
-		}
+		count := min(limit, len(candidates))
 		if count <= 0 {
 			continue
 		}

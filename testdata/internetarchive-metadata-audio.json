@@ -1,0 +1,4 @@
+{"files":[
+	{"name":"t.flac","format":"Flac","source":"original"},
+	{"name":"t.mp3","format":"VBR MP3","source":"derivative"}
+]}

@@ -10,21 +10,21 @@ import (
 type fakeMediaSource struct {
 	nameValue  string
 	kindsValue []MediaKind
-	searchFn   func(context.Context, *fetcher, string, []MediaKind, int) ([]mediaSourceResult, error)
+	searchFn   func(context.Context, *fetcher, string, []MediaKind, int, int) ([]mediaSourceResult, error)
 }
 
 func (f fakeMediaSource) name() string       { return f.nameValue }
 func (f fakeMediaSource) kinds() []MediaKind { return f.kindsValue }
 
-func (f fakeMediaSource) searchMedia(ctx context.Context, fetcher *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
-	return f.searchFn(ctx, fetcher, query, kinds, limit)
+func (f fakeMediaSource) searchMedia(ctx context.Context, fetcher *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
+	return f.searchFn(ctx, fetcher, query, kinds, limit, page)
 }
 
 func mediaSourceOK(name string, kinds []MediaKind, results []mediaSourceResult) fakeMediaSource {
 	return fakeMediaSource{
 		nameValue:  name,
 		kindsValue: kinds,
-		searchFn: func(context.Context, *fetcher, string, []MediaKind, int) ([]mediaSourceResult, error) {
+		searchFn: func(context.Context, *fetcher, string, []MediaKind, int, int) ([]mediaSourceResult, error) {
 			return results, nil
 		},
 	}
@@ -34,7 +34,7 @@ func mediaSourceFail(name string, kinds []MediaKind, message string) fakeMediaSo
 	return fakeMediaSource{
 		nameValue:  name,
 		kindsValue: kinds,
-		searchFn: func(context.Context, *fetcher, string, []MediaKind, int) ([]mediaSourceResult, error) {
+		searchFn: func(context.Context, *fetcher, string, []MediaKind, int, int) ([]mediaSourceResult, error) {
 			return nil, errors.New(message)
 		},
 	}
@@ -192,7 +192,7 @@ func TestSearchMediaUnknownSourceWarnsAndRuns(t *testing.T) {
 	alpha := fakeMediaSource{
 		nameValue:  "alpha",
 		kindsValue: []MediaKind{MediaImage},
-		searchFn: func(context.Context, *fetcher, string, []MediaKind, int) ([]mediaSourceResult, error) {
+		searchFn: func(context.Context, *fetcher, string, []MediaKind, int, int) ([]mediaSourceResult, error) {
 			called = true
 			return []mediaSourceResult{{kind: MediaImage, title: "A", pageURL: "https://example.com/a", rank: 1}}, nil
 		},
@@ -236,7 +236,7 @@ func TestSearchMediaLimitPerKind(t *testing.T) {
 	alpha := fakeMediaSource{
 		nameValue:  "alpha",
 		kindsValue: []MediaKind{MediaImage, MediaAudio},
-		searchFn: func(_ context.Context, _ *fetcher, _ string, _ []MediaKind, limit int) ([]mediaSourceResult, error) {
+		searchFn: func(_ context.Context, _ *fetcher, _ string, _ []MediaKind, limit, _ int) ([]mediaSourceResult, error) {
 			gotLimit = limit
 			return []mediaSourceResult{
 				{kind: MediaImage, title: "I1", pageURL: "https://example.com/i1", rank: 1},
@@ -268,6 +268,36 @@ func TestSearchMediaLimitPerKind(t *testing.T) {
 	}
 }
 
+// TestSearchMediaPageNormalization verifies Page <= 0 reaches sources as
+// page 1 while a positive page passes through unchanged.
+func TestSearchMediaPageNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		page int
+		want int
+	}{
+		{0, 1},
+		{-3, 1},
+		{4, 4},
+	} {
+		var gotPage int
+		src := fakeMediaSource{
+			nameValue:  "alpha",
+			kindsValue: []MediaKind{MediaImage},
+			searchFn: func(_ context.Context, _ *fetcher, _ string, _ []MediaKind, _, page int) ([]mediaSourceResult, error) {
+				gotPage = page
+				return nil, nil
+			},
+		}
+		s := newSearcherWithMediaSources([]mediaSource{src}, Config{})
+		if _, err := s.SearchMedia(context.Background(), "x", MediaOptions{Page: tc.page}); err != nil {
+			t.Fatal(err)
+		}
+		if gotPage != tc.want {
+			t.Fatalf("Page %d: source page = %d, want %d", tc.page, gotPage, tc.want)
+		}
+	}
+}
+
 // TestSearchMediaKindsFilter verifies opts.Kinds restricts both the fused
 // output and the kinds handed to each source; a source supporting none of
 // the requested kinds is not called at all.
@@ -277,7 +307,7 @@ func TestSearchMediaKindsFilter(t *testing.T) {
 	alpha := fakeMediaSource{
 		nameValue:  "alpha",
 		kindsValue: []MediaKind{MediaImage, MediaAudio},
-		searchFn: func(_ context.Context, _ *fetcher, _ string, kinds []MediaKind, _ int) ([]mediaSourceResult, error) {
+		searchFn: func(_ context.Context, _ *fetcher, _ string, kinds []MediaKind, _, _ int) ([]mediaSourceResult, error) {
 			alphaKinds = kinds
 			return []mediaSourceResult{
 				{kind: MediaAudio, title: "A", pageURL: "https://example.com/a", rank: 1},
@@ -288,7 +318,7 @@ func TestSearchMediaKindsFilter(t *testing.T) {
 	beta := fakeMediaSource{
 		nameValue:  "beta",
 		kindsValue: []MediaKind{MediaImage},
-		searchFn: func(_ context.Context, _ *fetcher, _ string, kinds []MediaKind, _ int) ([]mediaSourceResult, error) {
+		searchFn: func(_ context.Context, _ *fetcher, _ string, kinds []MediaKind, _, _ int) ([]mediaSourceResult, error) {
 			betaCalledFlag = true
 			betaCalled = kinds
 			return []mediaSourceResult{{kind: MediaImage, title: "B", pageURL: "https://example.com/b", rank: 1}}, nil

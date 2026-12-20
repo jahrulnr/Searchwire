@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -28,8 +29,8 @@ func (commonsSource) kinds() []MediaKind {
 	return []MediaKind{MediaImage, MediaAudio, MediaVideo}
 }
 
-func (commonsSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
-	titles, err := commonsSearchTitles(ctx, f, query, limit)
+func (commonsSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
+	titles, err := commonsSearchTitles(ctx, f, query, limit, page)
 	if err != nil {
 		return nil, err
 	}
@@ -49,12 +50,9 @@ func commonsAPIURL() *url.URL {
 }
 
 // commonsSearchTitles runs the File:-namespace search and returns the page
-// titles in search order.
-func commonsSearchTitles(ctx context.Context, f *fetcher, query string, limit int) ([]string, error) {
-	srlimit := commonsSearchFactor * limit
-	if srlimit > commonsSearchLimitCap {
-		srlimit = commonsSearchLimitCap
-	}
+// titles in search order. Page 2 onward offsets by whole srlimit windows.
+func commonsSearchTitles(ctx context.Context, f *fetcher, query string, limit, page int) ([]string, error) {
+	srlimit := min(commonsSearchFactor*limit, commonsSearchLimitCap)
 	u := commonsAPIURL()
 	q := u.Query()
 	q.Set("action", "query")
@@ -62,6 +60,9 @@ func commonsSearchTitles(ctx context.Context, f *fetcher, query string, limit in
 	q.Set("srsearch", query)
 	q.Set("srnamespace", commonsFileNamespace)
 	q.Set("srlimit", strconv.Itoa(srlimit))
+	if page > 1 {
+		q.Set("sroffset", strconv.Itoa((page-1)*srlimit))
+	}
 	q.Set("format", "json")
 	u.RawQuery = q.Encode()
 
@@ -137,9 +138,7 @@ func commonsFileInfo(ctx context.Context, f *fetcher, titles []string) (map[stri
 		if err != nil {
 			return nil, err
 		}
-		for title, page := range batchPages {
-			pages[title] = page
-		}
+		maps.Copy(pages, batchPages)
 	}
 	return pages, nil
 }

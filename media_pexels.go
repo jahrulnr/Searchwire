@@ -38,14 +38,14 @@ func (pexelsSource) kinds() []MediaKind {
 	return []MediaKind{MediaImage, MediaVideo}
 }
 
-func (s pexelsSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit int) ([]mediaSourceResult, error) {
+func (s pexelsSource) searchMedia(ctx context.Context, f *fetcher, query string, kinds []MediaKind, limit, page int) ([]mediaSourceResult, error) {
 	var results []mediaSourceResult
 	for _, kind := range kinds {
 		endpoint, ok := pexelsEndpoints[kind]
 		if !ok {
 			continue
 		}
-		items, err := pexelsQueryKind(ctx, f, s.apiKey, endpoint, kind, query, limit)
+		items, err := pexelsQueryKind(ctx, f, s.apiKey, endpoint, kind, query, limit, page)
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +54,7 @@ func (s pexelsSource) searchMedia(ctx context.Context, f *fetcher, query string,
 	return results, nil
 }
 
-func pexelsQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, kind MediaKind, query string, limit int) ([]mediaSourceResult, error) {
+func pexelsQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, kind MediaKind, query string, limit, page int) ([]mediaSourceResult, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("pexels: invalid endpoint %q: %w", endpoint, err)
@@ -62,6 +62,7 @@ func pexelsQueryKind(ctx context.Context, f *fetcher, apiKey, endpoint string, k
 	q := u.Query()
 	q.Set("query", query)
 	q.Set("per_page", strconv.Itoa(min(limit, pexelsMaxPerPage)))
+	q.Set("page", strconv.Itoa(page))
 	u.RawQuery = q.Encode()
 
 	headers := http.Header{"Authorization": []string{apiKey}}

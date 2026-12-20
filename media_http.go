@@ -44,10 +44,7 @@ func mediaGetJSONWithHeaders(ctx context.Context, f *fetcher, provider, rawURL s
 
 	wait := 2 * time.Second
 	if httpErr.RetryAfter > 0 {
-		wait = time.Duration(httpErr.RetryAfter) * time.Second
-		if wait > 10*time.Second {
-			wait = 10 * time.Second
-		}
+		wait = min(time.Duration(httpErr.RetryAfter)*time.Second, 10*time.Second)
 	}
 	if err := mediaSleep(ctx, wait); err != nil {
 		return nil, err

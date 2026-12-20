@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -164,7 +165,7 @@ func TestInternetArchiveRequestParams(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"response":{"docs":[]}}`, nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	_, err := internetArchiveSource{}.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage, MediaAudio, MediaVideo}, 100)
+	_, err := internetArchiveSource{}.searchMedia(context.Background(), f, "sunset", []MediaKind{MediaImage, MediaAudio, MediaVideo}, 100, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +199,7 @@ func TestInternetArchiveRequestKinds(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"response":{"docs":[]}}`, nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	_, err := internetArchiveSource{}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10)
+	_, err := internetArchiveSource{}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +225,7 @@ func TestInternetArchive429(t *testing.T) {
 		return jsonResponse(http.StatusOK, `{"response":{"docs":[]}}`, nil), nil
 	})}
 	f := newFetcher(client, "test-agent", 1<<20)
-	results, err := internetArchiveSource{}.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10)
+	results, err := internetArchiveSource{}.searchMedia(context.Background(), f, "x", []MediaKind{MediaImage}, 10, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,5 +270,190 @@ func TestSearchMediaInternetArchivePartialFailure(t *testing.T) {
 		if len(r.Sources) != 1 || r.Sources[0] != "openverse" {
 			t.Fatalf("result sources = %#v", r.Sources)
 		}
+	}
+}
+
+// searchInternetArchive runs internetArchiveSource.searchMedia against a
+// fake transport: docs is the advancedsearch response body and metadata
+// answers each /metadata/<id> request.
+func searchInternetArchive(t *testing.T, docs string, kinds []MediaKind, metadata func(id string) *http.Response) ([]mediaSourceResult, error) {
+	t.Helper()
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if id, ok := strings.CutPrefix(req.URL.Path, "/metadata/"); ok {
+			return metadata(id), nil
+		}
+		return jsonResponse(http.StatusOK, docs, nil), nil
+	})}
+	f := newFetcher(client, "test-agent", 1<<20)
+	return internetArchiveSource{}.searchMedia(context.Background(), f, "x", kinds, 10, 1)
+}
+
+// TestInternetArchiveVideoMediaURL verifies the metadata lookup asks
+// /metadata/<identifier> and picks the best preferred format, escaping the
+// file name into the download URL.
+func TestInternetArchiveVideoMediaURL(t *testing.T) {
+	metadata := string(readFixture(t, "internetarchive-metadata-video.json"))
+	var metadataPath string
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if id, ok := strings.CutPrefix(req.URL.Path, "/metadata/"); ok {
+			metadataPath = "/metadata/" + id
+			return jsonResponse(http.StatusOK, metadata, nil), nil
+		}
+		return jsonResponse(http.StatusOK, `{"response":{"docs":[
+			{"identifier":"test-video","title":"A film","mediatype":"movies"}
+		]}}`, nil), nil
+	})}
+	f := newFetcher(client, "test-agent", 1<<20)
+	results, err := internetArchiveSource{}.searchMedia(context.Background(), f, "x", []MediaKind{MediaVideo}, 10, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	if metadataPath != "/metadata/test-video" {
+		t.Fatalf("metadata path = %q", metadataPath)
+	}
+	want := "https://archive.org/download/test-video/a%20b.mp4"
+	if results[0].mediaURL != want {
+		t.Fatalf("mediaURL = %q, want %q", results[0].mediaURL, want)
+	}
+}
+
+// TestInternetArchiveAudioMediaURL verifies the audio preference list wins
+// over file order: VBR MP3 outranks Flac even though the Flac file is listed
+// first.
+func TestInternetArchiveAudioMediaURL(t *testing.T) {
+	metadata := string(readFixture(t, "internetarchive-metadata-audio.json"))
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"test-audio","title":"A song","mediatype":"audio"}
+	]}}`, []MediaKind{MediaAudio}, func(string) *http.Response {
+		return jsonResponse(http.StatusOK, metadata, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	if !strings.HasSuffix(results[0].mediaURL, "/t.mp3") {
+		t.Fatalf("mediaURL = %q, want suffix /t.mp3", results[0].mediaURL)
+	}
+}
+
+// TestInternetArchiveImageMediaURL verifies format matching is exact:
+// "JPEG Thumb" never satisfies "JPEG".
+func TestInternetArchiveImageMediaURL(t *testing.T) {
+	metadata := string(readFixture(t, "internetarchive-metadata-image.json"))
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"test-image","title":"A picture","mediatype":"image"}
+	]}}`, []MediaKind{MediaImage}, func(string) *http.Response {
+		return jsonResponse(http.StatusOK, metadata, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	if !strings.HasSuffix(results[0].mediaURL, "/x.jpg") {
+		t.Fatalf("mediaURL = %q, want suffix /x.jpg", results[0].mediaURL)
+	}
+}
+
+// TestInternetArchiveMetadata404 verifies one item's metadata failure is
+// silent: its mediaURL stays empty while the other result is enriched and
+// searchMedia returns no error.
+func TestInternetArchiveMetadata404(t *testing.T) {
+	metadata := string(readFixture(t, "internetarchive-metadata-video.json"))
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"gone-id","title":"Gone","mediatype":"movies"},
+		{"identifier":"good-id","title":"Good","mediatype":"movies"}
+	]}}`, []MediaKind{MediaVideo}, func(id string) *http.Response {
+		if id == "gone-id" {
+			return jsonResponse(http.StatusNotFound, "not found", nil)
+		}
+		return jsonResponse(http.StatusOK, metadata, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("results = %#v", results)
+	}
+	if results[0].mediaURL != "" {
+		t.Fatalf("gone mediaURL = %q, want empty", results[0].mediaURL)
+	}
+	want := "https://archive.org/download/good-id/a%20b.mp4"
+	if results[1].mediaURL != want {
+		t.Fatalf("good mediaURL = %q, want %q", results[1].mediaURL, want)
+	}
+}
+
+// TestInternetArchiveThumbnailsAllKinds verifies every kind gets the item
+// thumbnail, not only images.
+func TestInternetArchiveThumbnailsAllKinds(t *testing.T) {
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"vid-id","title":"A film","mediatype":"movies"},
+		{"identifier":"aud-id","title":"A song","mediatype":"audio"}
+	]}}`, []MediaKind{MediaVideo, MediaAudio}, func(string) *http.Response {
+		return jsonResponse(http.StatusOK, `{"files":[]}`, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("results = %#v", results)
+	}
+	if results[0].thumbnailURL != "https://archive.org/services/img/vid-id" {
+		t.Fatalf("video thumbnailURL = %q", results[0].thumbnailURL)
+	}
+	if results[1].thumbnailURL != "https://archive.org/services/img/aud-id" {
+		t.Fatalf("audio thumbnailURL = %q", results[1].thumbnailURL)
+	}
+}
+
+// TestInternetArchiveEmptyFileNameSkipped verifies a metadata file with an
+// empty name is skipped in favour of the next file of the same format.
+func TestInternetArchiveEmptyFileNameSkipped(t *testing.T) {
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"test-video","title":"A film","mediatype":"movies"}
+	]}}`, []MediaKind{MediaVideo}, func(string) *http.Response {
+		return jsonResponse(http.StatusOK, `{"files":[
+			{"name":"","format":"h.264","source":"derivative"},
+			{"name":"v.mp4","format":"h.264","source":"derivative"}
+		]}`, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	want := "https://archive.org/download/test-video/v.mp4"
+	if results[0].mediaURL != want {
+		t.Fatalf("mediaURL = %q, want %q", results[0].mediaURL, want)
+	}
+}
+
+// TestInternetArchiveNoMatchingFormat verifies files outside the kind's
+// preference list leave mediaURL empty without failing the search.
+func TestInternetArchiveNoMatchingFormat(t *testing.T) {
+	results, err := searchInternetArchive(t, `{"response":{"docs":[
+		{"identifier":"pdf-only","title":"A film","mediatype":"movies"}
+	]}}`, []MediaKind{MediaVideo}, func(string) *http.Response {
+		return jsonResponse(http.StatusOK, `{"files":[
+			{"name":"movie.avi","format":"Cinepack","source":"original"},
+			{"name":"movie.pdf","format":"Text PDF","source":"derivative"}
+		]}`, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("results = %#v", results)
+	}
+	if results[0].mediaURL != "" {
+		t.Fatalf("mediaURL = %q, want empty", results[0].mediaURL)
 	}
 }

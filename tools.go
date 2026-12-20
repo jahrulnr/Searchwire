@@ -40,6 +40,16 @@ const (
 // request; larger values only add low-ranked noise and upstream load.
 const toolSearchMaxLimit = 50
 
+// The search_media tool pages its results: limit is the per-kind page
+// size and page the 1-based page number, both clamped into range rather
+// than rejected. The limit cap matches Openverse's page_size ceiling so
+// each page is a real provider page.
+const (
+	toolMediaDefaultLimit = 5
+	toolMediaMaxLimit     = 20
+	toolMediaMaxPage      = 10
+)
+
 // toolSnippetMaxLen caps each search snippet in tool output. Some sources
 // (Wikipedia extracts, GitHub issue bodies) return whole paragraphs; a
 // snippet only has to help the caller decide what to fetch.
@@ -71,6 +81,8 @@ const (
 		"and check the licence before reuse. YouTube results are references only, with a link to the video page and a thumbnail; " +
 		"a YouTube result is openly licensed only when its licenseKind is cc-by. " +
 		"This tool returns links and thumbnails; it does not download media. " +
+		"Results come in pages: limit results per kind per page (default 5, max 20), and page (default 1) asks for the next ones; " +
+		"an empty results list on page 2 or later means there are no more. " +
 		"Use the search tool for web pages."
 )
 
@@ -169,8 +181,10 @@ func searchMediaToolSchemaFor(all []string) json.RawMessage {
 			"description": "optional: restrict to these media kinds (image, audio, video), case-insensitive; " +
 				"unknown names are ignored with a warning. Empty means every kind the sources support.",
 		},
-		"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": toolSearchMaxLimit,
-			"description": "optional maximum number of results per kind (default: configured limit, max 50)"},
+		"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": toolMediaMaxLimit,
+			"description": "optional maximum number of results per kind on this page (default 5, max 20)"},
+		"page": map[string]any{"type": "integer", "minimum": 1, "maximum": toolMediaMaxPage,
+			"description": "optional page number, starting at 1 (default 1); each page holds up to limit results per kind and a page past the end returns no results"},
 	}
 	if len(all) > 0 {
 		props["sources"] = map[string]any{
@@ -581,11 +595,13 @@ type toolSearchMediaInput struct {
 	Query   string   `json:"query"`
 	Kinds   []string `json:"kinds,omitempty"`
 	Limit   int      `json:"limit,omitempty"`
+	Page    int      `json:"page,omitempty"`
 	Sources []string `json:"sources,omitempty"`
 }
 
 type toolSearchMediaOutput struct {
 	Query    string            `json:"query"`
+	Page     int               `json:"page"`
 	Results  []toolMediaResult `json:"results"`
 	Errors   []toolSourceError `json:"errors,omitempty"`
 	Warnings []string          `json:"warnings,omitempty"`
@@ -614,14 +630,23 @@ func (s *Searcher) runSearchMediaTool(ctx context.Context, argsJSON json.RawMess
 	if err := json.Unmarshal(argsJSON, &args); err != nil {
 		return nil, fmt.Errorf("decode search_media arguments: %w", err)
 	}
-	if args.Limit > toolSearchMaxLimit {
-		args.Limit = toolSearchMaxLimit
+	if args.Limit <= 0 {
+		args.Limit = toolMediaDefaultLimit
+	}
+	if args.Limit > toolMediaMaxLimit {
+		args.Limit = toolMediaMaxLimit
+	}
+	if args.Page <= 0 {
+		args.Page = 1
+	}
+	if args.Page > toolMediaMaxPage {
+		args.Page = toolMediaMaxPage
 	}
 	var kinds []MediaKind
 	for _, k := range args.Kinds {
 		kinds = append(kinds, MediaKind(k))
 	}
-	resp, err := s.SearchMedia(ctx, args.Query, MediaOptions{Kinds: kinds, Limit: args.Limit, Sources: args.Sources})
+	resp, err := s.SearchMedia(ctx, args.Query, MediaOptions{Kinds: kinds, Limit: args.Limit, Page: args.Page, Sources: args.Sources})
 	if err != nil {
 		var searchErr *SearchError
 		if errors.As(err, &searchErr) {
@@ -633,7 +658,7 @@ func (s *Searcher) runSearchMediaTool(ctx context.Context, argsJSON json.RawMess
 		}
 		return nil, s.sanitizeToolError(err)
 	}
-	out := toolSearchMediaOutput{Query: resp.Query, Results: make([]toolMediaResult, len(resp.Results)), Warnings: resp.Warnings}
+	out := toolSearchMediaOutput{Query: resp.Query, Page: args.Page, Results: make([]toolMediaResult, len(resp.Results)), Warnings: resp.Warnings}
 	for i, r := range resp.Results {
 		out.Results[i] = toolMediaResult{
 			Kind:            string(r.Kind),
