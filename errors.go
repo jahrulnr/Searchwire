@@ -24,6 +24,9 @@ var (
 	ErrAnswerUnavailable         = errors.New("searchwire: answer provider is unavailable")
 	ErrAnswerProviderUnavailable = errors.New("searchwire: requested answer provider is unavailable")
 	ErrInvalidProviderResponse   = errors.New("searchwire: invalid provider response")
+	// ErrSerperUnavailable is returned by SearchProducts and SearchPlaces when
+	// Serper is not enabled or has no key.
+	ErrSerperUnavailable = errors.New("searchwire: product and place search need Config.Serper enabled with an API key")
 	// ErrSourceBlocked is reported for a scraped source that answered with a
 	// bot challenge or CAPTCHA page instead of results. Searchwire does not
 	// attempt to solve or evade such challenges; configure an API-backed

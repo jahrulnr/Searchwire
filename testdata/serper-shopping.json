@@ -1,0 +1,4 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture.","shopping":[
+ {"title":"Running shoes","source":"Example Shop","link":"https://example.com/shoes","price":"$104.97","delivery":"$8.00 shipping","imageUrl":"https://example.com/shoes.jpg","rating":4.5,"ratingCount":1200,"offers":"10+","productId":"123","position":1},
+ {"title":"No link","source":"Example Shop","price":"$1.00","position":2},
+ {"title":"Bare shoes","source":"Other Shop","link":"https://example.com/bare","price":"$20.00","position":3}]}

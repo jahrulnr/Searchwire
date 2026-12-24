@@ -1,0 +1,4 @@
+{"_comment":"Shape per the v1 discovery document of the Books API (revision 20261210). Not a live capture.","kind":"books#volumes","totalItems":3,"items":[
+ {"kind":"books#volume","id":"a1","volumeInfo":{"title":"Flowers","subtitle":"A Field Guide","authors":["A Author","B Author"],"publisher":"Example Press","publishedDate":"2004-05-01","description":"<b>About</b> flowers.","canonicalVolumeLink":"https://books.google.com/books/about/Flowers.html?id=a1","infoLink":"http://books.google.com/books?id=a1&source=gbs_api"},"searchInfo":{"textSnippet":"All about <b>flowers</b> &amp; bees."}},
+ {"kind":"books#volume","id":"a2","volumeInfo":{"title":"Bees","description":"On <i>bees</i>.","infoLink":"https://books.google.com/books?id=a2"}},
+ {"kind":"books#volume","id":"a3","volumeInfo":{"title":"No link"}}]}

@@ -1,0 +1,4 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture.","news":[
+ {"title":"Go 1.27 released","link":"https://example.com/news/go","snippet":"The new release is out.","date":"2 weeks ago","source":"Example News","imageUrl":"data:image/jpeg;base64,AAAA","position":1},
+ {"title":"Unsafe","link":"javascript:alert(1)","snippet":"x","position":2},
+ {"title":"No source","link":"https://example.com/news/bare","position":3}]}

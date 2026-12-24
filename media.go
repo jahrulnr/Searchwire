@@ -79,7 +79,8 @@ type MediaOptions struct {
 	// Sources restricts the query to the named registered media sources.
 	// Names are matched case-insensitively after trimming whitespace;
 	// unknown names are ignored and reported in MediaResponse.Warnings.
-	// Empty means all media sources participate.
+	// Empty means every media source except opt-in ones ("serper", which
+	// spends credits) participates.
 	Sources []string
 }
 
@@ -167,7 +168,7 @@ func (s *Searcher) SearchMedia(ctx context.Context, query string, opts MediaOpti
 		allNames = append(allNames, src.name())
 	}
 
-	sources := s.mediaSources
+	sources := defaultMediaSources(s.mediaSources)
 	var warnings []string
 	if len(opts.Sources) > 0 {
 		want := make(map[string]bool, len(opts.Sources))
@@ -192,7 +193,7 @@ func (s *Searcher) SearchMedia(ctx context.Context, query string, opts MediaOpti
 		if len(unknown) > 0 {
 			msg := "unknown media source " + strings.Join(unknown, ", ") + " ignored"
 			if len(filtered) == 0 {
-				msg += "; no requested source is registered, searched all media sources instead"
+				msg += "; no requested source is registered, searched the default media sources instead"
 			}
 			warnings = append(warnings, msg+" (available: "+strings.Join(allNames, ", ")+")")
 		}
@@ -314,6 +315,19 @@ collect:
 		Errors:   orderSourceErrorsByName(failures, allNames),
 		Warnings: warnings,
 	}, nil
+}
+
+// defaultMediaSources returns the sources a media search uses when it names
+// none: all of them except opt-in ones.
+func defaultMediaSources(all []mediaSource) []mediaSource {
+	out := make([]mediaSource, 0, len(all))
+	for _, src := range all {
+		if o, ok := src.(optInSource); ok && o.optIn() {
+			continue
+		}
+		out = append(out, src)
+	}
+	return out
 }
 
 // formatMediaAttribution renders the attribution line every media result
@@ -506,6 +520,11 @@ func mediaSourcesFromConfig(cfg Config) []mediaSource {
 	}
 	if settings := cfg.YouTube.resolved(); settings.enabled && settings.apiKey != "" {
 		sources = append(sources, youtubeSource{apiKey: settings.apiKey})
+	} else if key := cfg.selectedGoogleKey(GoogleYouTube); key != "" {
+		sources = append(sources, youtubeSource{apiKey: key})
+	}
+	if key := cfg.Serper.activeKey(); key != "" {
+		sources = append(sources, serperMediaSource{apiKey: key})
 	}
 	return sources
 }

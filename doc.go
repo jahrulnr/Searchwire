@@ -3,7 +3,10 @@
 // built-in sources fan out concurrently, partial failures are reported in the
 // response, and results are deduplicated and ranked. Built-in sources include
 // Brave Search, Startpage, Wikipedia, GitHub, and the opt-in Serper.dev and
-// Tavily API sources (registered only when their API keys resolve). Searcher.Fetch retrieves
+// Tavily API sources (registered only when enabled with an API key). A Serper
+// key also opens news, scholar, image, and video search plus
+// Searcher.SearchProducts and Searcher.SearchPlaces; a Google Cloud key opens
+// the services that NewChecked finds it may use. Searcher.Fetch retrieves
 // one http(s) URL as readable text, with per-call controls for byte budget,
 // conditional GET, and Range requests; it also surfaces llmstxt.org v2
 // discovery hints (the covering llms.txt file and markdown alternates) when a

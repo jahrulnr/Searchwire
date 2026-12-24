@@ -1,0 +1,3 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture.","videos":[
+ {"title":"Long video","link":"https://www.youtube.com/watch?v=abc","snippet":"About it.","imageUrl":"https://example.com/v.jpg","duration":"2:22:33","source":"YouTube","channel":"Example Channel","date":"Jan 1, 2026","position":1},
+ {"title":"No duration","link":"https://example.com/video","position":2}]}
