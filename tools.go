@@ -34,6 +34,10 @@ const (
 	ToolFetch       = "fetch"
 	ToolAnswer      = "answer"
 	ToolSearchMedia = "search_media"
+	// ToolSearchProducts and ToolSearchPlaces exist only when Serper is
+	// enabled with a key; every call spends Serper credits.
+	ToolSearchProducts = "search_products"
+	ToolSearchPlaces   = "search_places"
 )
 
 // toolSearchMaxLimit bounds the per-call search limit a tool caller may
@@ -48,6 +52,14 @@ const (
 	toolMediaDefaultLimit = 5
 	toolMediaMaxLimit     = 20
 	toolMediaMaxPage      = 10
+)
+
+// Bounds of the search_products and search_places arguments, matching
+// serperLocalToolSchema.
+const (
+	toolLocalDefaultLimit = 10
+	toolLocalMaxLimit     = 20
+	toolLocalMaxPage      = 10
 )
 
 // toolSnippetMaxLen caps each search snippet in tool output. Some sources
@@ -84,7 +96,23 @@ const (
 		"Results come in pages: limit results per kind per page (default 5, max 20), and page (default 1) asks for the next ones; " +
 		"an empty results list on page 2 or later means there are no more. " +
 		"Use the search tool for web pages."
+	searchProductsToolDescription = "Search shopping offers. Returns products with title, url, merchant, price, rating, and image. " +
+		"Set country to the buyer's two-letter country code, because it decides the shops and the currency (default: United States). " +
+		"Prices are a snapshot: check the shop's page before relying on one. Each call spends paid search credits."
+	searchPlacesToolDescription = "Search businesses and other places. Returns name, address, category, phone, website, rating, coordinates, and a Google Maps link. " +
+		"Name the area in the query, e.g. \"coffee in Bandung\", and set country to its two-letter code. " +
+		"Each call spends paid search credits."
 )
+
+// optInSourceHints tells a tool caller what a non-scholarly opt-in source is
+// for. Scholarly sources share one hint in searchToolDescriptionFor.
+var optInSourceHints = map[string]string{
+	"serpernews":                     "recent news articles, spends paid credits",
+	"serperscholar":                  "Google Scholar, spends paid credits",
+	string(GoogleDeveloperKnowledge): "Google's official developer and Cloud documentation",
+	string(GoogleBooks):              "books and magazines",
+	string(GoogleFactCheck):          "published fact checks of a claim",
+}
 
 var (
 	fetchToolSchema = json.RawMessage(`{
@@ -131,16 +159,24 @@ func searchToolDescriptionFor(defaults, all []string) string {
 	for _, n := range defaults {
 		inDefault[n] = true
 	}
-	var extra []string
+	var extra, hinted []string
 	for _, n := range all {
-		if !inDefault[n] {
-			extra = append(extra, n)
+		if inDefault[n] {
+			continue
 		}
+		if hint, ok := optInSourceHints[n]; ok {
+			hinted = append(hinted, n+" ("+hint+")")
+			continue
+		}
+		extra = append(extra, n)
 	}
 	if len(extra) > 0 {
 		desc += " Opt-in sources (" + strings.Join(extra, ", ") + ") run only when named in sources; " +
 			"use them for academic papers, e.g. sources=[\"openalex\",\"arxiv\",\"crossref\"]. " +
 			"Scholarly hits link to the DOI and their snippet starts with [year · venue · citations · open-access PDF]."
+	}
+	if len(hinted) > 0 {
+		desc += " These sources also run only when named in sources: " + strings.Join(hinted, "; ") + "."
 	}
 	return desc
 }
@@ -172,7 +208,13 @@ func searchToolSchemaFor(all []string) json.RawMessage {
 
 // searchMediaToolSchemaFor builds the search_media schema with the
 // registered media source names, mirroring searchToolSchemaFor.
-func searchMediaToolSchemaFor(all []string) json.RawMessage {
+func searchMediaToolSchemaFor(all, optIn []string) json.RawMessage {
+	instead, note := "all of them", ""
+	if len(optIn) > 0 {
+		instead = "the default set"
+		note = " Opt-in, so used only when named: " + strings.Join(optIn, ", ") +
+			" (open-web images and videos with unknown licences, spends paid credits)."
+	}
 	props := map[string]any{
 		"query": map[string]any{"type": "string", "minLength": 1, "description": "the media search query"},
 		"kinds": map[string]any{
@@ -191,8 +233,8 @@ func searchMediaToolSchemaFor(all []string) json.RawMessage {
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
 			"uniqueItems": true,
-			"description": "optional: query only these media sources (in parallel) instead of all of them. " +
-				"Available: " + strings.Join(all, ", ") + ". Unknown names are ignored with a warning.",
+			"description": "optional: query only these media sources (in parallel) instead of " + instead + ". " +
+				"Available: " + strings.Join(all, ", ") + "." + note + " Unknown names are ignored with a warning.",
 		}
 	}
 	raw, _ := json.Marshal(map[string]any{
@@ -203,6 +245,20 @@ func searchMediaToolSchemaFor(all []string) json.RawMessage {
 	})
 	return raw
 }
+
+// serperLocalToolSchema is shared by search_products and search_places.
+var serperLocalToolSchema = json.RawMessage(`{
+	"type": "object",
+	"properties": {
+		"query": {"type": "string", "minLength": 1, "description": "the search query"},
+		"limit": {"type": "integer", "minimum": 1, "maximum": 20, "description": "optional maximum number of results (default 10, max 20); more than 10 may cost extra credits"},
+		"page": {"type": "integer", "minimum": 1, "maximum": 10, "description": "optional page number, starting at 1 (default 1)"},
+		"country": {"type": "string", "description": "optional two-letter country code, e.g. id"},
+		"language": {"type": "string", "description": "optional two-letter language code, e.g. id"}
+	},
+	"required": ["query"],
+	"additionalProperties": false
+}`)
 
 // ToolDef is a provider-agnostic tool contract: name, description, JSON
 // Schema for the arguments, and a runner that accepts JSON-encoded arguments
@@ -219,14 +275,18 @@ type ToolDef struct {
 	Run func(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error)
 }
 
-// Tools returns the tools this Searcher can execute: search and fetch always,
-// plus answer when an answer provider is configured. The returned defs bind
+// Tools returns the tools this Searcher can execute: search, fetch, and
+// search_media always, search_products and search_places when Serper is
+// enabled, and answer when an answer provider is configured. The returned defs bind
 // to this Searcher; mutate a copy of Config and build another Searcher for
 // different settings.
 func (s *Searcher) Tools() []ToolDef {
-	var mediaNames []string
+	var mediaNames, mediaOptIn []string
 	for _, src := range s.mediaSources {
 		mediaNames = append(mediaNames, src.name())
+		if o, ok := src.(optInSource); ok && o.optIn() {
+			mediaOptIn = append(mediaOptIn, src.name())
+		}
 	}
 	tools := []ToolDef{
 		{
@@ -244,9 +304,25 @@ func (s *Searcher) Tools() []ToolDef {
 		{
 			Name:        ToolSearchMedia,
 			Description: searchMediaToolDescription,
-			InputSchema: searchMediaToolSchemaFor(mediaNames),
+			InputSchema: searchMediaToolSchemaFor(mediaNames, mediaOptIn),
 			Run:         s.runSearchMediaTool,
 		},
+	}
+	if s.serperKey != "" {
+		tools = append(tools,
+			ToolDef{
+				Name:        ToolSearchProducts,
+				Description: searchProductsToolDescription,
+				InputSchema: serperLocalToolSchema,
+				Run:         s.runSearchProductsTool,
+			},
+			ToolDef{
+				Name:        ToolSearchPlaces,
+				Description: searchPlacesToolDescription,
+				InputSchema: serperLocalToolSchema,
+				Run:         s.runSearchPlacesTool,
+			},
+		)
 	}
 	if s.CanAnswer() {
 		tools = append(tools, ToolDef{
@@ -682,6 +758,98 @@ func (s *Searcher) runSearchMediaTool(ctx context.Context, argsJSON json.RawMess
 	}
 	for _, e := range resp.Errors {
 		out.Errors = append(out.Errors, toolSourceError{Source: e.Source, Error: s.sanitizeToolErrorText(e.Error)})
+	}
+	return marshalTool(out)
+}
+
+type toolLocalArgs struct {
+	Query    string `json:"query"`
+	Limit    int    `json:"limit"`
+	Page     int    `json:"page"`
+	Country  string `json:"country"`
+	Language string `json:"language"`
+}
+
+// decodeLocalArgs decodes product and place arguments, clamping limit and
+// page into the range the schema declares.
+func decodeLocalArgs(tool string, argsJSON json.RawMessage) (string, LocalOptions, error) {
+	var args toolLocalArgs
+	if err := json.Unmarshal(argsJSON, &args); err != nil {
+		return "", LocalOptions{}, fmt.Errorf("decode %s arguments: %w", tool, err)
+	}
+	if args.Limit <= 0 {
+		args.Limit = toolLocalDefaultLimit
+	}
+	return args.Query, LocalOptions{
+		Limit:    min(args.Limit, toolLocalMaxLimit),
+		Page:     min(args.Page, toolLocalMaxPage),
+		Country:  args.Country,
+		Language: args.Language,
+	}, nil
+}
+
+type toolProductsOutput struct {
+	Query   string        `json:"query"`
+	Results []toolProduct `json:"results"`
+}
+
+type toolProduct struct {
+	Title       string  `json:"title"`
+	URL         string  `json:"url"`
+	Merchant    string  `json:"merchant,omitempty"`
+	Price       string  `json:"price,omitempty"`
+	Delivery    string  `json:"delivery,omitempty"`
+	Rating      float64 `json:"rating,omitempty"`
+	RatingCount int     `json:"ratingCount,omitempty"`
+	ImageURL    string  `json:"imageUrl,omitempty"`
+}
+
+func (s *Searcher) runSearchProductsTool(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error) {
+	query, opts, err := decodeLocalArgs(ToolSearchProducts, argsJSON)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.SearchProducts(ctx, query, opts)
+	if err != nil {
+		return nil, s.sanitizeToolError(err)
+	}
+	out := toolProductsOutput{Query: resp.Query, Results: make([]toolProduct, len(resp.Results))}
+	for i, r := range resp.Results {
+		out.Results[i] = toolProduct(r)
+	}
+	return marshalTool(out)
+}
+
+type toolPlacesOutput struct {
+	Query   string      `json:"query"`
+	Results []toolPlace `json:"results"`
+}
+
+type toolPlace struct {
+	Name        string  `json:"name"`
+	Address     string  `json:"address,omitempty"`
+	Category    string  `json:"category,omitempty"`
+	Phone       string  `json:"phone,omitempty"`
+	Website     string  `json:"website,omitempty"`
+	MapsURL     string  `json:"mapsUrl"`
+	Latitude    float64 `json:"latitude,omitempty"`
+	Longitude   float64 `json:"longitude,omitempty"`
+	Rating      float64 `json:"rating,omitempty"`
+	RatingCount int     `json:"ratingCount,omitempty"`
+}
+
+func (s *Searcher) runSearchPlacesTool(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error) {
+	query, opts, err := decodeLocalArgs(ToolSearchPlaces, argsJSON)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.SearchPlaces(ctx, query, opts)
+	if err != nil {
+		return nil, s.sanitizeToolError(err)
+	}
+	out := toolPlacesOutput{Query: resp.Query, Results: make([]toolPlace, len(resp.Results))}
+	for i, r := range resp.Results {
+		out.Results[i] = toolPlace(r)
 	}
 	return marshalTool(out)
 }

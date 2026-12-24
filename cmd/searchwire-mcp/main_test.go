@@ -1041,3 +1041,35 @@ func TestConfigFromEnvReadsDefaultSources(t *testing.T) {
 		t.Fatalf("DefaultSources = %#v", cfg.DefaultSources)
 	}
 }
+
+func TestConfigFromEnvEnablesSerperWithKey(t *testing.T) {
+	t.Setenv(envSerperAPIKey, "")
+	if cfg := configFromEnv(); cfg.Serper.Enabled != nil {
+		t.Fatalf("Serper.Enabled = %v without a key", *cfg.Serper.Enabled)
+	}
+	t.Setenv(envSerperAPIKey, "serper_test_key")
+	tools := listToolNames(t, newServer(configFromEnv()))
+	if !slices.Contains(tools, "search_products") || !slices.Contains(tools, "search_places") {
+		t.Fatalf("tools = %v", tools)
+	}
+}
+
+func TestNewCheckedSearcherDropsDeniedGoogleServices(t *testing.T) {
+	t.Setenv("YOUTUBE_API_KEY", "")
+	t.Setenv("GOOGLE_API_KEY", "google_test_key")
+	client := &http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, `{}`
+		if strings.HasPrefix(r.URL.Path, "/books/") {
+			status, body = http.StatusForbidden, `{"error":{"code":403,"errors":[{"reason":"accessNotConfigured"}]}}`
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})}
+	sources := newCheckedSearcher(context.Background(), searchwire.Config{HTTPClient: client}).Sources()
+	if !slices.Contains(sources, "factcheck") || slices.Contains(sources, "googlebooks") {
+		t.Fatalf("sources = %v", sources)
+	}
+}

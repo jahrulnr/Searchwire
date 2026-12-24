@@ -1,0 +1,3 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture.","images":[
+ {"title":"Lion","imageUrl":"https://example.com/lion.jpg","imageWidth":1200,"imageHeight":900,"thumbnailUrl":"https://example.com/lion-t.jpg","thumbnailWidth":259,"thumbnailHeight":194,"source":"Example","domain":"example.com","link":"https://example.com/lion","googleUrl":"https://www.google.com/imgres?x=1","position":1},
+ {"title":"Inline thumb","imageUrl":"https://example.com/2.jpg","thumbnailUrl":"data:image/png;base64,AAAA","link":"https://example.com/2","position":2}]}

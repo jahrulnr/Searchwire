@@ -1,0 +1,4 @@
+{"_comment":"Shape per the v1alpha1 discovery document of factchecktools.googleapis.com (revision 20261220). Not a live capture.","claims":[
+ {"text":"Crime has doubled in the last 2 years.","claimant":"John Doe","claimDate":"2026-01-02T00:00:00Z","claimReview":[
+  {"publisher":{"name":"Awesome Fact Checks","site":"awesomefactchecks.com"},"url":"https://awesomefactchecks.com/crime","title":"No, crime has not doubled","reviewDate":"2026-01-05T00:00:00Z","textualRating":"Mostly false","languageCode":"en"},
+  {"publisher":{"site":"other.example"},"url":"https://other.example/crime","textualRating":"False","languageCode":"en"}]}]}

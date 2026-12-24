@@ -8,7 +8,9 @@ import (
 	"strings"
 )
 
-const serperEndpoint = "https://google.serper.dev/search"
+// serperBaseURL is the host of every Serper search type; the path names the
+// type.
+const serperBaseURL = "https://google.serper.dev"
 
 type serperSource struct {
 	apiKey string
@@ -20,19 +22,29 @@ func (s serperSource) search(ctx context.Context, f *fetcher, query string, limi
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	body, err := json.Marshal(map[string]any{
+	resp, err := serperPost(ctx, f, s.apiKey, "/search", map[string]any{
 		"q":   query,
 		"num": limit,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build serper request: %w", err)
-	}
-	headers := http.Header{"X-API-KEY": []string{s.apiKey}}
-	resp, err := f.postJSON(ctx, serperEndpoint, body, headers)
-	if err != nil {
-		return nil, redactErrorSecret(err, s.apiKey)
+		return nil, err
 	}
 	return parseSerperResults(resp, limit)
+}
+
+// serperPost calls one Serper search type. The key travels in a header, and
+// errors are redacted in case a response echoes it.
+func serperPost(ctx context.Context, f *fetcher, apiKey, path string, params map[string]any) ([]byte, error) {
+	body, err := json.Marshal(params)
+	if err != nil {
+		return nil, fmt.Errorf("build serper request: %w", err)
+	}
+	headers := http.Header{"X-API-KEY": []string{apiKey}}
+	resp, err := f.postJSON(ctx, serperBaseURL+path, body, headers)
+	if err != nil {
+		return nil, redactErrorSecret(err, apiKey)
+	}
+	return resp, nil
 }
 
 type serperResponse struct {

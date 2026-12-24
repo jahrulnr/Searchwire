@@ -1,0 +1,3 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture. The official samples use type/types on one place and category on another.","places":[
+ {"position":1,"title":"Example Store","address":"1 Example Ave, New York, NY","latitude":40.75,"longitude":-73.98,"rating":4.1,"ratingCount":1900,"type":"Clothing store","types":["Clothing store"],"website":"https://example.com/store","phoneNumber":"+1 555-0100","cid":"14233564307921221852","placeId":"ChIJexample"},
+ {"position":2,"title":"Example Cafe","address":"2 Example Ave","latitude":40.76,"longitude":-73.97,"category":"Cafe","cid":"2"}]}

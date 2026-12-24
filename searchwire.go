@@ -50,6 +50,9 @@ type Searcher struct {
 	// SearchOptions.Sources fans out to.
 	defaultSources map[string]bool
 	answerers      []answerProvider
+	// serperKey enables SearchProducts and SearchPlaces; empty when Serper is
+	// not enabled.
+	serperKey string
 	// secrets holds every credential resolved during construction so tool
 	// output can redact them regardless of which response they surface in.
 	secrets []string
@@ -93,6 +96,7 @@ func New(cfg Config) *Searcher {
 		sources:            sources,
 		mediaSources:       mediaSourcesFromConfig(cfg),
 		answerers:          answerProvidersFromConfig(cfg),
+		serperKey:          cfg.Serper.activeKey(),
 		secrets:            secretsFromConfig(cfg),
 	}
 }
@@ -157,6 +161,7 @@ func secretsFromConfig(cfg Config) []string {
 	add(cfg.Pixabay.resolved().apiKey)
 	add(cfg.Pexels.resolved().apiKey)
 	add(cfg.YouTube.resolved().apiKey)
+	add(cfg.Google.apiKey())
 	return secrets
 }
 

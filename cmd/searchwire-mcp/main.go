@@ -45,6 +45,11 @@ const (
 	envOmniBaseURL      = "OMNI_BASE_URL"
 	envOpenCodeAPIKey   = "OPENCODE_API_KEY"
 	envOpenCode2APIKey  = "OPENCODE2_API_KEY"
+	envSerperAPIKey     = "SERPER_API_KEY"
+
+	// googleCheckTimeout bounds the Google access check that runs before the
+	// server starts, so a slow network cannot hold up the MCP handshake.
+	googleCheckTimeout = 5 * time.Second
 )
 
 func main() {
@@ -54,22 +59,42 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	cfg := configFromEnv()
-	server := newServer(cfg)
+	server := newServerFor(newCheckedSearcher(ctx, configFromEnv()))
 	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil && !errors.Is(err, context.Canceled) {
 		log.Fatalf("searchwire-mcp: %v", err)
 	}
 }
 
-// newServer registers every tool the configured Searcher exposes. Tool names,
+// newCheckedSearcher builds the Searcher with only the Google services that
+// accept the configured key, and logs what the check found. It makes no
+// request when no Google key is set.
+func newCheckedSearcher(ctx context.Context, cfg searchwire.Config) *searchwire.Searcher {
+	ctx, cancel := context.WithTimeout(ctx, googleCheckTimeout)
+	defer cancel()
+	searcher, statuses := searchwire.NewChecked(ctx, cfg)
+	for _, status := range statuses {
+		line := "searchwire-mcp: google service " + string(status.Service) + ": " + string(status.Access)
+		if status.Message != "" {
+			line += " (" + status.Message + ")"
+		}
+		log.Print(line)
+	}
+	return searcher
+}
+
+func newServer(cfg searchwire.Config) *mcp.Server {
+	return newServerFor(searchwire.New(cfg))
+}
+
+// newServerFor registers every tool the Searcher exposes. Tool names,
 // descriptions, schemas, and execution all live in the library so other hosts
 // share one contract; this binary only adapts them to the MCP wire.
-func newServer(cfg searchwire.Config) *mcp.Server {
+func newServerFor(searcher *searchwire.Searcher) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    serverName,
 		Version: moduleVersion(),
 	}, nil)
-	for _, def := range searchwire.New(cfg).Tools() {
+	for _, def := range searcher.Tools() {
 		server.AddTool(&mcp.Tool{
 			Name:        def.Name,
 			Description: def.Description,
@@ -134,6 +159,12 @@ func configFromEnv() searchwire.Config {
 				cfg.DefaultSources = append(cfg.DefaultSources, name)
 			}
 		}
+	}
+	// The library keeps Serper off until a host enables it. Setting the key
+	// for this binary is that decision, as the README says.
+	if strings.TrimSpace(os.Getenv(envSerperAPIKey)) != "" {
+		on := true
+		cfg.Serper.Enabled = &on
 	}
 	return cfg
 }

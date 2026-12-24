@@ -1,0 +1,3 @@
+{"_comment":"Structure and field names per the sample responses on https://serper.dev/ (accessed 2026-12-24); values are made up. Not a live capture. pdfUrl appears only in third-party write-ups.","organic":[
+ {"title":"A paper","link":"https://example.org/paper","publicationInfo":"A Author, B Author - Journal of Examples, 2017 - example.org","snippet":"We show things.","year":2017,"citedBy":42,"pdfUrl":"https://example.org/paper.pdf"},
+ {"title":"Bare paper","link":"https://example.org/bare","publicationInfo":"C Author - example.org","snippet":"Short.","year":2020}]}

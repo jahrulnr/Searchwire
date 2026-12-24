@@ -172,10 +172,30 @@ The same `Limit` value bounds both what each source is asked for and how many fu
 - Pixabay: a free key, from the environment variable PIXABAY_API_KEY or Config.Pixabay. Images and videos. Pixabay allows 100 requests per 60 seconds per key. Its documentation asks for results to be cached for 24 hours. searchwire does not cache; the caller owns the cache. The source is registered only when a key resolves.
 - Pexels: a free key, from the environment variable PEXELS_API_KEY or Config.Pexels. Images and videos. Pexels allows 200 requests per hour and 20,000 per month. The source is registered only when a key resolves.
 - YouTube: a Google API key, from the environment variable YOUTUBE_API_KEY or Config.YouTube. Videos as references only: each result links to the video page and carries a thumbnail; no file is downloaded. Each video search makes one search.list call and one videos.list call. The source is registered only when a key resolves.
+- Serper (opt-in): images and videos from the open web, through the same `SERPER_API_KEY` as the web source. It runs only when `sources` names `serper`, because each kind asked for spends credits. Google reports no licence for these results, so licenseKind is always unknown.
 - Licence: every result has licenseKind (normalised) and licenseRaw (the provider's own string, or the Creative Commons code the provider's licence URL names). licenseKind values: cc0, public-domain, cc-by, cc-by-sa, cc-by-nc, cc-by-nd, cc-by-nc-sa, cc-by-nc-nd, other, unknown. Pixabay and Pexels licences are not Creative Commons, so they appear as other with the provider's licence name. Show the attribution with any use of the media.
 - Freesound is not a default source. Its API terms allow non-commercial use only, unless the licensee holds a commercial licence. searchwire does not query Freesound directly.
 - Limitation: kind filtering runs after the provider's text search, so a query can return fewer results of one kind than the limit.
 - Paging: `search_media` accepts `page` (1–10, default 1) and `limit` (1–20 results per kind per page, default 5). Paging is stateless — every call re-queries the sources, so a result can repeat across pages when sources reorder; exact paging holds only while limit is at most each source's page-size cap (Openverse 20).
+
+### Products and places
+
+With Serper enabled, two more searches are available. They return their own types, because a price
+or an address does not fit a web result:
+
+```go
+enabled := true
+searcher := searchwire.New(searchwire.Config{
+	Serper: searchwire.SerperConfig{Enabled: &enabled}, // key from SERPER_API_KEY
+})
+products, err := searcher.SearchProducts(ctx, "mechanical keyboard", searchwire.LocalOptions{Country: "id"})
+places, err := searcher.SearchPlaces(ctx, "coffee in Bandung", searchwire.LocalOptions{Country: "id"})
+```
+
+- `SearchProducts` returns `Title`, `URL`, `Merchant`, `Price` (the shop's own text, currency included), `Delivery`, `Rating`, `RatingCount`, and `ImageURL`.
+- `SearchPlaces` returns `Name`, `Address`, `Category`, `Phone`, `Website`, `MapsURL`, coordinates, `Rating`, and `RatingCount`.
+- `LocalOptions` takes `Limit`, `Page`, `Country`, and `Language`. Set `Country`, or Serper answers for the United States.
+- Without Serper both return `ErrSerperUnavailable`, and their tools are not listed.
 
 ### Defaults
 
@@ -206,6 +226,7 @@ All sentinel errors are package-level values suitable for `errors.Is`:
 | `ErrInvalidLLMsTxt` | FetchLLMsTxt / ParseLLMsTxt | File exists but violates the required structure (missing H1) |
 | `ErrAnswerUnavailable` | Answer | No answer provider configured |
 | `ErrAnswerProviderUnavailable` | Answer | Requested provider not configured |
+| `ErrSerperUnavailable` | SearchProducts / SearchPlaces | Serper is not enabled or has no key |
 | `ErrInvalidProviderResponse` | Answer | Provider returned an unusable response |
 
 Additionally: every-source failure returns `*SearchError` (inspect `.Failures`), and non-2xx responses return `*HTTPError` (inspect with `errors.As`; see Fetch above). Error strings from configured providers have their API keys redacted before returning.
@@ -213,12 +234,13 @@ Additionally: every-source failure returns `*SearchError` (inspect `.Failures`),
 ### Tools for agent hosts
 
 `Searcher.Tools()` exposes the same tools the MCP server serves — `search`,
-`fetch`, `search_media`, plus `answer` when an answer-provider key resolves — as
+`fetch`, `search_media`, plus `search_products` and `search_places` when Serper is enabled and
+`answer` when an answer-provider key resolves — as
 provider-agnostic definitions a host can register in its own tool list:
 
 ```go
 type ToolDef struct {
-    Name        string          // "search" | "fetch" | "search_media" | "answer"
+    Name        string          // "search" | "fetch" | "search_media" | "search_products" | "search_places" | "answer"
     Description string          // model-facing description
     InputSchema json.RawMessage // JSON Schema for the arguments
     Run         func(ctx context.Context, argsJSON json.RawMessage) (json.RawMessage, error)
@@ -227,10 +249,10 @@ type ToolDef struct {
 
 `Run` accepts JSON-encoded arguments and returns the same JSON document the
 MCP tool emits. Names are exported as `ToolSearch`, `ToolFetch`,
-`ToolSearchMedia`, `ToolAnswer` so hosts can filter without string literals.
+`ToolSearchMedia`, `ToolSearchProducts`, `ToolSearchPlaces`, `ToolAnswer` so hosts can filter without string literals.
 `search_media` takes `query` plus optional `kinds` (`image`, `audio`,
 `video`), `limit` (per kind), and `sources` (`openverse`, `commons`,
-`internetarchive`, `pixabay`, `pexels`, `youtube`). Only sources that are registered
+`internetarchive`, `pixabay`, `pexels`, `youtube`, `serper`). Only sources that are registered
 appear in the schema's enum. Tool errors are redacted of every credential
 the Searcher resolved at construction.
 
@@ -258,7 +280,9 @@ searchwire-mcp
 |------|-------|--------|
 | `search` | `{ "query": string, "limit"?: number (1–50), "sources"?: string[] }` | Compact JSON: `query`, `results[]` (`title`, `url`, `snippet` ≤320 bytes, `sources`, `score` rounded to 3 decimals), `errors[]` (`source`, `error`), `warnings[]` |
 | `fetch` | `{ "url": string, "max_bytes"?: number }` | Page JSON (`url`, `finalUrl`, `statusCode`, `contentType`, `title`, `text`, `links`, `headers`, `redirects`, `truncated`, `bytes`, `describedBy`, `markdownAlt`, `markdownAltUsed?`, `llmsTxt?`, `tempFile?`); `text` keeps block structure (markdown-style headings, `- ` list items, fenced `<pre>` code with indentation), `links[]` (`text`, `href`) are absolute, deduplicated, and exclude same-page anchors |
-| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–20 per kind per page), "page"?: number (1–10), "sources"?: string[] (openverse, commons, internetarchive, pixabay, pexels, youtube) }` | Media JSON: `query`, `page`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
+| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–20 per kind per page), "page"?: number (1–10), "sources"?: string[] (openverse, commons, internetarchive, pixabay, pexels, youtube, serper) }` | Media JSON: `query`, `page`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
+| `search_products` | `{ "query": string, "limit"?: number (1–20), "page"?: number (1–10), "country"?: string, "language"?: string }` | `query`, `results[]` (`title`, `url`, `merchant?`, `price?`, `delivery?`, `rating?`, `ratingCount?`, `imageUrl?`); registered only when Serper is enabled |
+| `search_places` | same as `search_products` | `query`, `results[]` (`name`, `address?`, `category?`, `phone?`, `website?`, `mapsUrl`, `latitude?`, `longitude?`, `rating?`, `ratingCount?`); registered only when Serper is enabled |
 | `answer` | `{ "question": string, "provider"?: string }` | Answer JSON (`question`, `answer`, `provider`, `searchStatus`); registered only when an answer-provider key is available |
 
 Tool names drop the `searchwire_` prefix because the MCP server name already carries it. Clients address tools as `<server-name>.<tool>` (e.g. `searchwire.search`); a prefixed tool name would be doubly redundant (`searchwire.searchwire_search`). The same applies if you mount this server under a different MCP client with its own namespace.
@@ -326,11 +350,12 @@ configuration or its env var.
 | `SEARCHWIRE_EMBEDDING_MODEL` | library | Optional model2vec static embedding model directory for semantic reranking |
 | `SEARCHWIRE_DEFAULT_SOURCES` | adapter | Comma-separated sources for searches that name none (e.g. `brave,wikipedia,openalex`); unset = all non-opt-in sources |
 | `STACKEXCHANGE_API_KEY` | library | Optional Stack Exchange app key (raises the keyless ~300 requests/day quota to 10,000) |
-| `SERPER_API_KEY` | library | Optional Serper.dev API key; enables the Serper.dev source |
+| `SERPER_API_KEY` | library | Optional Serper.dev API key. `searchwire-mcp` enables Serper when it is set; library callers also set `Config.Serper.Enabled` |
+| `GOOGLE_API_KEY` | library | Optional Google Cloud API key for YouTube, Developer Knowledge, Books, and Fact Check. `searchwire-mcp` checks at startup which of them the key may use and logs the outcome to stderr; library callers use `NewChecked` or `Config.Google.Services`. See [Google](#google) |
 | `TAVILY_API_KEY` | library | Optional Tavily API key; enables the Tavily source |
 | `PIXABAY_API_KEY` | library | Free key for Pixabay media; Pixabay is registered only when it resolves. Set `Config.Pixabay.APIKey` or `APIKeyEnv` to override |
 | `PEXELS_API_KEY` | library | Free key for Pexels media; Pexels is registered only when it resolves. Set `Config.Pexels.APIKey` or `APIKeyEnv` to override |
-| `YOUTUBE_API_KEY` | library | YouTube Data API v3 key. Enables YouTube video references in SearchMedia. Quota: search.list has its own bucket, 100 calls per day per project by default, each call costs 1 unit; videos.list costs 1 unit; other endpoints share 10,000 units per day. One video search makes one search.list call and one videos.list call. |
+| `YOUTUBE_API_KEY` | library | YouTube Data API v3 key. Enables YouTube video references in SearchMedia. Quota: search.list has its own bucket, 100 calls per day per project by default, each call costs 1 unit; videos.list costs 1 unit; other endpoints share 10,000 units per day. One video search makes one search.list call and one videos.list call. `searchwire-mcp` also tries this key for the other Google services when `GOOGLE_API_KEY` is not set. |
 | `SEARCHWIRE_LIMIT` | adapter | Default result limit (int; unset = library default) |
 | `SEARCHWIRE_TIMEOUT` | adapter | HTTP client timeout as a Go duration string (e.g. `10s`; unset = library default) |
 | `SEARCHWIRE_ANSWER_TIMEOUT` | adapter | Answer HTTP timeout (e.g. `60s`); overrides `SEARCHWIRE_TIMEOUT` for answers |
@@ -379,6 +404,16 @@ Opt-in scholarly sources (registered, but they run only when a search names them
 | `arxiv` | Preprints (CS, physics, math, ...); query terms are ANDed | None; requests are spaced 3 s apart process-wide, per arXiv's API policy |
 | `europepmc` | Life sciences, includes PubMed and preprints | None |
 | `crossref` | Journal articles only (`type:journal-article`), including many regional journals | None |
+
+More opt-in sources come with a Serper or Google key:
+
+| Source | Coverage | Key |
+|--------|----------|-----|
+| `serpernews` | Google News articles; snippets start with `[source · date]` | Serper |
+| `serperscholar` | Google Scholar, with citation counts | Serper |
+| `developerknowledge` | Google's official developer and Cloud documentation; one hit per page, with the best-matching passage as its snippet | Google |
+| `googlebooks` | Books and magazines; snippets start with `[authors · publisher · date]` | Google |
+| `factcheck` | Published fact checks; snippets start with `[publisher · rating · date]` | Google |
 
 Scholarly hits link to `https://doi.org/<doi>` (lowercased) whenever a DOI is known, so the
 same paper returned by several indexes fuses into one result with every index listed in
@@ -553,13 +588,78 @@ URL collapse to the highest-ranked one.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `Enabled` | `false` | Register the Serper source |
+| `Enabled` | `false` | Register the Serper sources; `searchwire-mcp` sets it when the key is present |
 | `APIKey` | — | Serper.dev API key; overrides env |
 | `APIKeyEnv` | `SERPER_API_KEY` | Env var for the key |
 
-Serper.dev exposes a [Google Search API](https://serper.dev) that returns organic
-results as JSON. The source is opt-in: it is only registered when a key resolves
-and `Enabled` is not explicitly false. There is no HTML fallback.
+Serper.dev exposes a [Google Search API](https://serper.dev) that returns results as
+JSON. Nothing is registered unless `Enabled` is true and a key resolves. There is no
+HTML fallback. One key opens:
+
+| Search | How to use it | Runs by default |
+|--------|---------------|-----------------|
+| Web | `serper` in `Search` | Yes |
+| News | `serpernews` in `Search` | No |
+| Scholar | `serperscholar` in `Search` | No |
+| Images, videos | `serper` in `SearchMedia` | No |
+| Shopping | `SearchProducts` / `search_products` | No |
+| Places | `SearchPlaces` / `search_places` | No |
+
+All of them spend the same credit balance, one request per search (one per kind for media).
+Serper's site does not list the cost of each type. Third-party write-ups report 1 credit for
+most types, 2 for shopping, and 2 instead of 1 when more than 10 results are requested, so
+check your Serper dashboard before relying on those numbers.
+
+### Google
+
+One Google Cloud API key can open several Google services. Each has its own quota.
+
+| Service | Adds | Runs by default |
+|---------|------|-----------------|
+| `youtube` | `youtube` in `SearchMedia` | Yes |
+| `developerknowledge` | `developerknowledge` in `Search` | No |
+| `googlebooks` | `googlebooks` in `Search` | No |
+| `factcheck` | `factcheck` in `Search` | No |
+
+A service works only if it is enabled in the key's Google Cloud project and allowed by the
+key's API restrictions. `NewChecked` finds that out, registers the services that accept the
+key, and leaves out the ones that refuse it:
+
+```go
+searcher, statuses := searchwire.NewChecked(ctx, searchwire.Config{}) // key from GOOGLE_API_KEY
+for _, s := range statuses {
+	fmt.Println(s.Service, s.Access, s.Message)
+	// youtube allowed
+	// googlebooks denied the API is not enabled in the key's Google Cloud project
+}
+resp, err := searcher.SearchWithOptions(ctx, "cloud run concurrency",
+	searchwire.SearchOptions{Sources: []string{"developerknowledge"}})
+```
+
+| `Access` | Meaning | Registered |
+|----------|---------|------------|
+| `allowed` | The key was accepted, even if its quota is used up for now | Yes |
+| `denied` | The API is disabled, the key is invalid or restricted, or the project's quota is 0; `Reason` holds Google's code and `Message` explains it | No |
+| `unverified` | Timeout, network failure, or 5xx, which says nothing about the key | Yes |
+
+The check sends one small request per service, at the same time. For YouTube it calls
+`videos.list` (1 unit of 10,000 a day), not `search.list` (100 calls a day).
+`CheckGoogle` runs the check alone, for example behind a "test key" button.
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `Enabled` | `true` | `false` turns the shared key off; YouTube with its own key still works |
+| `APIKey` | — | Google Cloud API key; overrides env |
+| `APIKeyEnv` | `GOOGLE_API_KEY` | Env var for the key. When no key is found, the YouTube key is used |
+| `Services` | — | Services to use. `New` registers exactly these without checking; `NewChecked` checks these, or all of them when empty |
+
+`New` never contacts Google and registers nothing for this key unless `Services` names it, so
+a `GOOGLE_API_KEY` that is set for something else has no effect. YouTube uses
+`Config.YouTube` / `YOUTUBE_API_KEY` first when that is set.
+
+The Custom Search JSON API is not supported: Google
+[closed it to new customers](https://developers.google.com/custom-search/v1/overview) and gives
+existing ones until January 1, 2027 to move. `GoogleConfig.CX` and `CXEnv` have no effect.
 
 ### Tavily
 
@@ -575,14 +675,13 @@ and `Enabled` is not explicitly false. There is no HTML fallback.
 
 ### Future development
 
-These `Config` fields exist for upcoming work only. **They are ignored by `New()` today.**
+This `Config` field exists for upcoming work only. **It is ignored by `New()` today.**
 
 | Block | Planned integration |
 |-------|---------------------|
-| `GoogleConfig` | Google Programmable Search JSON API (`APIKey` / `GOOGLE_API_KEY`, `CX` / `GOOGLE_CX`) |
 | `CustomSearchConfig` | Caller-provided search endpoint (`URL`) |
 
-Do not rely on them for behavior until a source adapter lands and tests cover it.
+Do not rely on it for behavior until a source adapter lands and tests cover it.
 
 ## Partial failures
 

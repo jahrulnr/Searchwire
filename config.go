@@ -75,9 +75,12 @@ type Config struct {
 	XAI        XAIConfig
 	OmniRoute  OmniRouteConfig
 	OpenCode   OpenCodeConfig
-	// Google and Custom are future-dev placeholders. They are not read by New()
-	// until their source adapters are implemented.
+	// Google is one Google Cloud API key for several Google services. New
+	// registers only the services named in Google.Services; NewChecked asks
+	// Google which ones the key may use and registers those.
 	Google GoogleConfig
+	// Custom is a future-dev placeholder. It is not read by New() until its
+	// source adapter is implemented.
 	Custom CustomSearchConfig
 }
 
@@ -95,11 +98,16 @@ type BraveConfig struct {
 	APIKeyEnv string
 }
 
-// SerperConfig controls the optional Serper.dev (Google Search API) source.
-// Unlike Brave, Serper has no HTML fallback, so the source is only registered
-// when an API key resolves and Enabled is not explicitly false (default false).
+// SerperConfig controls the optional Serper.dev (Google Search API) sources.
+// Serper has no HTML fallback, so they are registered only when Enabled is
+// true (default false) and an API key resolves.
+//
+// One key opens all of them: the "serper" web source joins the default
+// search, while "serpernews", "serperscholar", the "serper" media source,
+// SearchProducts, and SearchPlaces run only when a call asks for them. Every
+// Serper request spends credits from the same balance.
 type SerperConfig struct {
-	// Enabled registers the Serper source. Default false.
+	// Enabled registers the Serper sources. Default false.
 	Enabled *bool
 
 	// APIKey is sent as X-API-KEY. When empty, APIKeyEnv is read.
@@ -383,17 +391,38 @@ type GitHubConfig struct {
 	SearchIssues *bool
 }
 
-// GoogleConfig is a future-dev placeholder for Google Programmable Search Engine.
-// Setting these fields has no effect on Search today.
+// GoogleConfig is one Google Cloud API key shared by several Google services:
+// YouTube, Developer Knowledge, Books, and Fact Check. Each service has to be
+// enabled in the key's Google Cloud project and allowed by the key's API
+// restrictions, so a key alone turns nothing on in New: either name the
+// services in Services, or build the Searcher with NewChecked, which finds
+// out which ones accept the key.
 type GoogleConfig struct {
-	// APIKey is the Google Custom Search JSON API key (future).
+	// Enabled turns the shared key off when explicitly false. YouTube with a
+	// key of its own (Config.YouTube) is not affected. Default true.
+	Enabled *bool
+	// APIKey is the Google Cloud API key. When empty, APIKeyEnv is read; when
+	// that is empty too, the YouTube key is used, being the same kind of key.
 	APIKey string
-	// APIKeyEnv names the env var for APIKey (planned default: GOOGLE_API_KEY).
+	// APIKeyEnv names the environment variable for APIKey
+	// (default GOOGLE_API_KEY).
 	APIKeyEnv string
-	// CX is the programmable search engine ID (future).
+	// Services names the services to use. New registers exactly these, without
+	// checking them. NewChecked and CheckGoogle check only these, or all
+	// supported services when empty. Unknown names are ignored.
+	Services []GoogleService
+	// CX was reserved for the Custom Search JSON API and has no effect.
+	//
+	// Deprecated: Google closed that API to new customers.
 	CX string
-	// CXEnv names the env var for CX (planned default: GOOGLE_CX).
+	// CXEnv was reserved for the Custom Search JSON API and has no effect.
+	//
+	// Deprecated: Google closed that API to new customers.
 	CXEnv string
+}
+
+func (c GoogleConfig) apiKey() string {
+	return keyFromConfigOrEnv(c.APIKey, c.APIKeyEnv, "GOOGLE_API_KEY")
 }
 
 // CustomSearchConfig is a future-dev placeholder for a caller-provided search
@@ -566,6 +595,14 @@ func (s SerperConfig) resolved() serperSettings {
 		settings.apiKey = strings.TrimSpace(os.Getenv(env))
 	}
 	return settings
+}
+
+// activeKey returns the key when Serper is enabled, else "".
+func (s SerperConfig) activeKey() string {
+	if settings := s.resolved(); settings.enabled {
+		return settings.apiKey
+	}
+	return ""
 }
 
 func (t TavilyConfig) resolved() tavilySettings {
@@ -816,6 +853,20 @@ func sourcesFromConfig(cfg Config) []source {
 	}
 	if enabledByDefault(cfg.Crossref.Enabled) {
 		sources = append(sources, crossrefSource{})
+	}
+	// Opt-in because every request spends Serper credits.
+	if key := cfg.Serper.activeKey(); key != "" {
+		sources = append(sources, serperNewsSource{apiKey: key}, serperScholarSource{apiKey: key})
+	}
+	// Opt-in because each covers one narrow corpus.
+	if key := cfg.selectedGoogleKey(GoogleDeveloperKnowledge); key != "" {
+		sources = append(sources, developerKnowledgeSource{apiKey: key})
+	}
+	if key := cfg.selectedGoogleKey(GoogleBooks); key != "" {
+		sources = append(sources, googleBooksSource{apiKey: key})
+	}
+	if key := cfg.selectedGoogleKey(GoogleFactCheck); key != "" {
+		sources = append(sources, factCheckSource{apiKey: key})
 	}
 	return sources
 }
