@@ -46,6 +46,7 @@ const (
 	envOpenCodeAPIKey   = "OPENCODE_API_KEY"
 	envOpenCode2APIKey  = "OPENCODE2_API_KEY"
 	envSerperAPIKey     = "SERPER_API_KEY"
+	envTavilyAPIKey     = "TAVILY_API_KEY"
 
 	// googleCheckTimeout bounds the Google access check that runs before the
 	// server starts, so a slow network cannot hold up the MCP handshake.
@@ -160,11 +161,14 @@ func configFromEnv() searchwire.Config {
 			}
 		}
 	}
-	// The library keeps Serper off until a host enables it. Setting the key
-	// for this binary is that decision, as the README says.
+	// The library keeps Serper and Tavily off until a host enables them.
+	// Setting a key for this binary is that decision, as the README says.
+	on := true
 	if strings.TrimSpace(os.Getenv(envSerperAPIKey)) != "" {
-		on := true
 		cfg.Serper.Enabled = &on
+	}
+	if strings.TrimSpace(os.Getenv(envTavilyAPIKey)) != "" {
+		cfg.Tavily.Enabled = &on
 	}
 	return cfg
 }

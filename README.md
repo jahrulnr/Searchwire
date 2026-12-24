@@ -352,7 +352,7 @@ configuration or its env var.
 | `STACKEXCHANGE_API_KEY` | library | Optional Stack Exchange app key (raises the keyless ~300 requests/day quota to 10,000) |
 | `SERPER_API_KEY` | library | Optional Serper.dev API key. `searchwire-mcp` enables Serper when it is set; library callers also set `Config.Serper.Enabled` |
 | `GOOGLE_API_KEY` | library | Optional Google Cloud API key for YouTube, Developer Knowledge, Books, and Fact Check. `searchwire-mcp` checks at startup which of them the key may use and logs the outcome to stderr; library callers use `NewChecked` or `Config.Google.Services`. See [Google](#google) |
-| `TAVILY_API_KEY` | library | Optional Tavily API key; enables the Tavily source |
+| `TAVILY_API_KEY` | library | Optional Tavily API key. `searchwire-mcp` enables Tavily when it is set, so every default search uses Tavily quota; library callers also set `Config.Tavily.Enabled` |
 | `PIXABAY_API_KEY` | library | Free key for Pixabay media; Pixabay is registered only when it resolves. Set `Config.Pixabay.APIKey` or `APIKeyEnv` to override |
 | `PEXELS_API_KEY` | library | Free key for Pexels media; Pexels is registered only when it resolves. Set `Config.Pexels.APIKey` or `APIKeyEnv` to override |
 | `YOUTUBE_API_KEY` | library | YouTube Data API v3 key. Enables YouTube video references in SearchMedia. Quota: search.list has its own bucket, 100 calls per day per project by default, each call costs 1 unit; videos.list costs 1 unit; other endpoints share 10,000 units per day. One video search makes one search.list call and one videos.list call. `searchwire-mcp` also tries this key for the other Google services when `GOOGLE_API_KEY` is not set. |
@@ -473,6 +473,7 @@ Keyless Stack Exchange access is limited to about 300 requests per day per IP.
 `searchwire.Config` groups runtime settings and optional integrations:
 
 ```go
+enabled := true
 searcher := searchwire.New(searchwire.Config{
 	Limit:      5,
 	HTTPClient: httpClient,
@@ -503,10 +504,12 @@ searcher := searchwire.New(searchwire.Config{
 		Token: "ghp_...", // or read GITHUB_TOKEN
 	},
 	Serper: searchwire.SerperConfig{
-		APIKey: "...", // or read SERPER_API_KEY
+		Enabled: &enabled, // off by default
+		APIKey:  "...",    // or read SERPER_API_KEY
 	},
 	Tavily: searchwire.TavilyConfig{
-		APIKey: "...", // or read TAVILY_API_KEY
+		Enabled: &enabled, // off by default
+		APIKey:  "...",    // or read TAVILY_API_KEY
 	},
 })
 ```
@@ -665,13 +668,17 @@ existing ones until January 1, 2027 to move. `GoogleConfig.CX` and `CXEnv` have 
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `Enabled` | `false` | Register the Tavily source |
+| `Enabled` | `false` | Register the Tavily source; `searchwire-mcp` sets it when the key is present |
 | `APIKey` | — | Tavily API key; overrides env |
 | `APIKeyEnv` | `TAVILY_API_KEY` | Env var for the key |
 
 Tavily is an [AI search API](https://tavily.com) that returns ranked results with
-content snippets. The source is opt-in: it is only registered when a key resolves
-and `Enabled` is not explicitly false. There is no HTML fallback.
+content snippets. Nothing is registered unless `Enabled` is true and a key resolves.
+There is no HTML fallback.
+
+Once registered, `tavily` joins the default search, so every search that names no sources
+makes one Tavily request and uses its quota. To keep the key for named searches only, list
+the default sources without it in `Config.DefaultSources` / `SEARCHWIRE_DEFAULT_SOURCES`.
 
 ### Future development
 

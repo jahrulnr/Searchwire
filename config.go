@@ -118,8 +118,8 @@ type SerperConfig struct {
 }
 
 // TavilyConfig controls the optional Tavily (AI search) source. The source is
-// only registered when an API key resolves and Enabled is not explicitly false
-// (default false).
+// registered only when Enabled is true (default false) and an API key resolves.
+// It then joins the default search, so every such search uses Tavily quota.
 type TavilyConfig struct {
 	// Enabled registers the Tavily source. Default false.
 	Enabled *bool
