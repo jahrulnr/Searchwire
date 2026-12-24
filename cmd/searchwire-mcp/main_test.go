@@ -1073,3 +1073,15 @@ func TestNewCheckedSearcherDropsDeniedGoogleServices(t *testing.T) {
 		t.Fatalf("sources = %v", sources)
 	}
 }
+
+func TestConfigFromEnvEnablesTavilyWithKey(t *testing.T) {
+	t.Setenv(envDefaultSources, "")
+	t.Setenv(envTavilyAPIKey, " ")
+	if cfg := configFromEnv(); cfg.Tavily.Enabled != nil {
+		t.Fatalf("Tavily.Enabled = %v without a key", *cfg.Tavily.Enabled)
+	}
+	t.Setenv(envTavilyAPIKey, "tavily_test_key")
+	if sources := searchwire.New(configFromEnv()).DefaultSources(); !slices.Contains(sources, "tavily") {
+		t.Fatalf("default sources = %v", sources)
+	}
+}
