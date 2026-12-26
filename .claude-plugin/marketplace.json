@@ -1,0 +1,16 @@
+{
+  "name": "searchwire",
+  "description": "Search the web, read pages as clean text, and find licensed media, with no API key needed.",
+  "owner": {
+    "name": "jahrulnr",
+    "url": "https://github.com/jahrulnr"
+  },
+  "plugins": [
+    {
+      "name": "searchwire",
+      "source": "./",
+      "description": "Search the web, read pages as clean text, and find licensed media, with no API key needed.",
+      "category": "development"
+    }
+  ]
+}

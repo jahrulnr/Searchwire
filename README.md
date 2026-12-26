@@ -378,7 +378,24 @@ Generic stdio MCP entry (Cursor, Claude Desktop, NusaShell custom MCP, etc.):
 }
 ```
 
-NusaShell can consume this as an **external** stdio MCP server via manual config. This repo does **not** ship a NusaShell plugin bundle.
+### Use it from an AI agent
+
+This repository is also a plugin: an MCP server that searches and reads the web, and a skill that teaches an agent the full contract. Installing the plugin gives an agent both, so it never has to clone or read this repository.
+
+The plugin starts `searchwire-mcp`, so install the program first and make sure it is on `PATH`:
+
+```bash
+go install github.com/jahrulnr/searchwire/cmd/searchwire-mcp@latest
+```
+
+| Agent | Install |
+|---|---|
+| NusaShell | `nusashell plugin install https://github.com/jahrulnr/searchwire`, then `nusashell plugin enable searchwire@direct` |
+| Claude Code | `claude plugin marketplace add jahrulnr/searchwire`, then `claude plugin install searchwire@searchwire` |
+| Codex | `codex plugin marketplace add jahrulnr/searchwire`, then `codex plugin add searchwire@searchwire` |
+| Any other MCP client | run `searchwire-mcp` as a stdio server; the skill is [skills/searchwire/SKILL.md](skills/searchwire/SKILL.md) |
+
+API keys are optional. The server reads them from the environment it is started with; see [Environment](#environment).
 
 ## Built-in sources
 

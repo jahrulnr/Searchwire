@@ -1,0 +1,23 @@
+{
+  "name": "searchwire",
+  "version": "0.1.0",
+  "description": "Search the web, read pages as clean text, and find licensed media, with no API key needed.",
+  "author": {
+    "name": "jahrulnr",
+    "url": "https://github.com/jahrulnr"
+  },
+  "homepage": "https://github.com/jahrulnr/searchwire",
+  "repository": "https://github.com/jahrulnr/searchwire",
+  "license": "MIT",
+  "keywords": [
+    "search",
+    "fetch",
+    "web",
+    "mcp-server"
+  ],
+  "mcpServers": {
+    "searchwire": {
+      "command": "searchwire-mcp"
+    }
+  }
+}
