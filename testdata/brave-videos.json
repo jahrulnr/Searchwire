@@ -1,0 +1,22 @@
+{
+  "type": "videos",
+  "query": {"original": "machine learning tutorial", "altered": null},
+  "results": [
+    {
+      "type": "video_result",
+      "url": "https://example.com/watch?v=abc123",
+      "title": "Example Machine Learning Tutorial",
+      "description": "An introductory walkthrough.",
+      "video": {"duration": "12:34", "views": 15000, "creator": "Example Channel", "publisher": "Example Video Host"},
+      "thumbnail": {"src": "https://imgs.example.com/thumb.jpg", "original": "https://example.com/thumb.jpg"}
+    },
+    {
+      "type": "video_result",
+      "url": "https://example.com/watch?v=def456",
+      "title": "Video without details",
+      "video": null,
+      "thumbnail": null
+    }
+  ],
+  "extra": {"might_be_offensive": false}
+}

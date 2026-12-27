@@ -156,3 +156,17 @@ func TestTavilySkipsUnsafeURLs(t *testing.T) {
 		t.Fatalf("results = %#v err = %v", results, err)
 	}
 }
+
+// TestTavilyAsksForAtMostTwentyResults: Tavily refuses a larger max_results,
+// so a search with a higher limit used to lose the source.
+func TestTavilyAsksForAtMostTwentyResults(t *testing.T) {
+	_, _, params, err := runKeyed(t, tavilySource{apiKey: keyedTestKey}, 50, func() (*http.Response, error) {
+		return jsonResponse(http.StatusOK, `{"results":[]}`, nil), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["max_results"] != 20.0 {
+		t.Fatalf("max_results = %v", params["max_results"])
+	}
+}

@@ -1085,3 +1085,90 @@ func TestConfigFromEnvEnablesTavilyWithKey(t *testing.T) {
 		t.Fatalf("default sources = %v", sources)
 	}
 }
+
+// searchKeyEnvs are the keys of the search APIs that join the default search
+// once they are set, with the source each one adds.
+var searchKeyEnvs = map[string]string{
+	envSerperAPIKey:   "serper",
+	envTavilyAPIKey:   "tavily",
+	envKeenableAPIKey: "keenable",
+	envExaAPIKey:      "exa",
+	envYouComAPIKey:   "youcom",
+	envParallelAPIKey: "parallel",
+}
+
+// clearKeys makes a test independent of the developer's own keys.
+func clearKeys(t *testing.T) {
+	t.Helper()
+	for env := range searchKeyEnvs {
+		t.Setenv(env, "")
+	}
+	for _, env := range []string{
+		envDefaultSources, envBraveAPIKey, envS2Key, envOpenRouterAPIKey, envOpenAIAPIKey, "OPENAI", envPerplexityAPIKey,
+		envAnthropicAPIKey, envXAIAPIKey, envOmniAPIKey, envOpenCodeAPIKey, envOpenCode2APIKey,
+		"GOOGLE_API_KEY", "YOUTUBE_API_KEY", "PIXABAY_API_KEY", "PEXELS_API_KEY",
+	} {
+		t.Setenv(env, "")
+	}
+}
+
+// TestServerStartsWithAnySetOfKeys starts the server with no key, each key
+// alone, and all of them, and lists its tools through a real MCP session.
+func TestServerStartsWithAnySetOfKeys(t *testing.T) {
+	clearKeys(t)
+	keyless := searchwire.New(configFromEnv()).DefaultSources()
+	if tools := listToolNames(t, newServer(configFromEnv())); !slices.Contains(tools, "search") || slices.Contains(tools, "answer") {
+		t.Fatalf("no keys: tools = %v", tools)
+	}
+	for env, source := range searchKeyEnvs {
+		t.Run(source, func(t *testing.T) {
+			t.Setenv(env, " ")
+			if got := searchwire.New(configFromEnv()).DefaultSources(); !slices.Equal(got, keyless) {
+				t.Fatalf("blank key: default sources = %v", got)
+			}
+			t.Setenv(env, "one_test_key")
+			got := searchwire.New(configFromEnv()).DefaultSources()
+			if len(got) != len(keyless)+1 || !slices.Contains(got, source) {
+				t.Fatalf("default sources = %v", got)
+			}
+			if tools := listToolNames(t, newServer(configFromEnv())); !slices.Contains(tools, "search") {
+				t.Fatalf("tools = %v", tools)
+			}
+		})
+	}
+	for env, source := range searchKeyEnvs {
+		t.Setenv(env, source+"_test_key")
+	}
+	t.Setenv(envBraveAPIKey, "brave_test_key")
+	t.Setenv(envPerplexityAPIKey, "perplexity_test_key")
+	searcher := searchwire.New(configFromEnv())
+	if got := searcher.DefaultSources(); len(got) != len(keyless)+len(searchKeyEnvs) {
+		t.Fatalf("all keys: default sources = %v", got)
+	}
+	for _, name := range []string{"bravenews", "tavilynews", "perplexity"} {
+		if !slices.Contains(searcher.Sources(), name) || slices.Contains(searcher.DefaultSources(), name) {
+			t.Errorf("%s: sources = %v, default = %v", name, searcher.Sources(), searcher.DefaultSources())
+		}
+	}
+	if tools := listToolNames(t, newServerFor(searcher)); !slices.Contains(tools, "search_products") || !slices.Contains(tools, "answer") {
+		t.Fatalf("all keys: tools = %v", tools)
+	}
+	t.Setenv(envDefaultSources, "wikipedia,keenable")
+	if got := searchwire.New(configFromEnv()).DefaultSources(); !slices.Equal(got, []string{"keenable", "wikipedia"}) {
+		t.Fatalf("%s: default sources = %v", envDefaultSources, got)
+	}
+}
+
+func TestRedactSecretsCoversEverySearchKey(t *testing.T) {
+	envs := []string{"GOOGLE_API_KEY", "YOUTUBE_API_KEY", "PIXABAY_API_KEY", "PEXELS_API_KEY"}
+	for env := range searchKeyEnvs {
+		envs = append(envs, env)
+	}
+	for _, env := range envs {
+		secret := strings.ToLower(env) + "_do_not_leak"
+		t.Setenv(env, secret)
+		if got := redactSecrets("refused " + secret); strings.Contains(got, secret) {
+			t.Errorf("%s: %q", env, got)
+		}
+	}
+}

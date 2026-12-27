@@ -1,0 +1,30 @@
+{
+  "type": "images",
+  "query": {"original": "mountain landscape", "altered": null},
+  "results": [
+    {
+      "type": "image_result",
+      "title": "Alpine peaks at sunrise",
+      "url": "https://www.example.com/gallery/alpine-peaks",
+      "source": "example.com",
+      "confidence": "high",
+      "thumbnail": {"src": "https://imgs.example.com/thumb/alpine.jpg", "width": 300, "height": 200},
+      "properties": {"url": "https://www.example.com/images/alpine-peaks.jpg", "placeholder": "https://imgs.example.com/placeholder/alpine.jpg", "width": 1920, "height": 1280}
+    },
+    {
+      "type": "image_result",
+      "title": null,
+      "url": "https://www.example.org/untitled",
+      "thumbnail": null,
+      "properties": null
+    },
+    {
+      "type": "image_result",
+      "title": "Third image",
+      "url": "https://www.example.net/third",
+      "thumbnail": {"src": "https://imgs.example.com/thumb/third.jpg", "width": null, "height": null},
+      "properties": {"url": "data:image/png;base64,AAAA", "width": null, "height": null}
+    }
+  ],
+  "extra": {"might_be_offensive": false}
+}

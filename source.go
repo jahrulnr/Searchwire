@@ -17,6 +17,42 @@ type source interface {
 	search(context.Context, *fetcher, string, int) ([]sourceResult, error)
 }
 
+// sharedIndexSource marks a source that serves another engine's index.
+// Sources of one family are not independent opinions, so together they get
+// one vote for a page in fuseResults.
+type sharedIndexSource interface {
+	indexFamily() string
+}
+
+// indexFamily names the index behind a source: the family it declares, or the
+// source itself.
+func indexFamily(src source) string {
+	if s, ok := src.(sharedIndexSource); ok {
+		return s.indexFamily()
+	}
+	return src.name()
+}
+
+// Startpage sends queries to Google and Bing; Serper returns Google's
+// results. The news types repeat pages of the same provider's web search.
+func (startpageSource) indexFamily() string     { return "google" }
+func (serperSource) indexFamily() string        { return "google" }
+func (serperNewsSource) indexFamily() string    { return "google" }
+func (serperScholarSource) indexFamily() string { return "google" }
+func (braveNewsSource) indexFamily() string     { return "brave" }
+func (tavilyNewsSource) indexFamily() string    { return "tavily" }
+
+// ballot adds up reciprocal-rank votes for one page, counting only the best
+// rank of each voter.
+type ballot map[string]float64
+
+// cast records a vote and returns how much it adds to the total.
+func (b ballot) cast(voter string, score float64) float64 {
+	gain := max(score-b[voter], 0)
+	b[voter] += gain
+	return gain
+}
+
 type sourceResult struct {
 	title   string
 	url     string

@@ -78,6 +78,35 @@ func (e *HTTPError) Error() string {
 	return fmt.Sprintf("searchwire: source returned %s: %s", e.Status, cleanErrorBody(e.Body))
 }
 
+// redactErrorBody returns a copy of a parsed error envelope without secret.
+func redactErrorBody(body map[string]any, secret string) map[string]any {
+	if body == nil {
+		return nil
+	}
+	return redactJSONValue(body, secret).(map[string]any)
+}
+
+func redactJSONValue(value any, secret string) any {
+	switch v := value.(type) {
+	case string:
+		return strings.ReplaceAll(v, secret, "[redacted]")
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = redactJSONValue(item, secret)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			out[strings.ReplaceAll(key, secret, "[redacted]")] = redactJSONValue(item, secret)
+		}
+		return out
+	default:
+		return value
+	}
+}
+
 func redactErrorSecret(err error, secret string) error {
 	if err == nil || secret == "" || !strings.Contains(err.Error(), secret) {
 		return err
@@ -89,7 +118,7 @@ func redactErrorSecret(err error, secret string) error {
 			Status:     strings.ReplaceAll(httpErr.Status, secret, "[redacted]"),
 			Body:       strings.ReplaceAll(httpErr.Body, secret, "[redacted]"),
 			RetryAfter: httpErr.RetryAfter,
-			ErrorBody:  httpErr.ErrorBody,
+			ErrorBody:  redactErrorBody(httpErr.ErrorBody, secret),
 		}
 	}
 	return errors.New(strings.ReplaceAll(err.Error(), secret, "[redacted]"))

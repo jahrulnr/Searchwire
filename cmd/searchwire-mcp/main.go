@@ -47,6 +47,10 @@ const (
 	envOpenCode2APIKey  = "OPENCODE2_API_KEY"
 	envSerperAPIKey     = "SERPER_API_KEY"
 	envTavilyAPIKey     = "TAVILY_API_KEY"
+	envKeenableAPIKey   = "KEENABLE_API_KEY"
+	envExaAPIKey        = "EXA_API_KEY"
+	envYouComAPIKey     = "YDC_API_KEY"
+	envParallelAPIKey   = "PARALLEL_API_KEY"
 
 	// googleCheckTimeout bounds the Google access check that runs before the
 	// server starts, so a slow network cannot hold up the MCP handshake.
@@ -161,14 +165,20 @@ func configFromEnv() searchwire.Config {
 			}
 		}
 	}
-	// The library keeps Serper and Tavily off until a host enables them.
+	// The library keeps these search APIs off until a host enables them.
 	// Setting a key for this binary is that decision, as the README says.
 	on := true
-	if strings.TrimSpace(os.Getenv(envSerperAPIKey)) != "" {
-		cfg.Serper.Enabled = &on
-	}
-	if strings.TrimSpace(os.Getenv(envTavilyAPIKey)) != "" {
-		cfg.Tavily.Enabled = &on
+	for env, enabled := range map[string]**bool{
+		envSerperAPIKey:   &cfg.Serper.Enabled,
+		envTavilyAPIKey:   &cfg.Tavily.Enabled,
+		envKeenableAPIKey: &cfg.Keenable.Enabled,
+		envExaAPIKey:      &cfg.Exa.Enabled,
+		envYouComAPIKey:   &cfg.YouCom.Enabled,
+		envParallelAPIKey: &cfg.Parallel.Enabled,
+	} {
+		if strings.TrimSpace(os.Getenv(env)) != "" {
+			*enabled = &on
+		}
 	}
 	return cfg
 }
@@ -216,6 +226,16 @@ func redactSecrets(msg string) string {
 		strings.TrimSpace(os.Getenv(envOpenCodeAPIKey)),
 		strings.TrimSpace(os.Getenv(envOpenCode2APIKey)),
 		strings.TrimSpace(os.Getenv("OPENAI")),
+		strings.TrimSpace(os.Getenv(envSerperAPIKey)),
+		strings.TrimSpace(os.Getenv(envTavilyAPIKey)),
+		strings.TrimSpace(os.Getenv(envKeenableAPIKey)),
+		strings.TrimSpace(os.Getenv(envExaAPIKey)),
+		strings.TrimSpace(os.Getenv(envYouComAPIKey)),
+		strings.TrimSpace(os.Getenv(envParallelAPIKey)),
+		strings.TrimSpace(os.Getenv("GOOGLE_API_KEY")),
+		strings.TrimSpace(os.Getenv("YOUTUBE_API_KEY")),
+		strings.TrimSpace(os.Getenv("PIXABAY_API_KEY")),
+		strings.TrimSpace(os.Getenv("PEXELS_API_KEY")),
 	}
 	for _, secret := range secrets {
 		if secret == "" {

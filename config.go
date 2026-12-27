@@ -33,6 +33,13 @@ type Config struct {
 	Brave  BraveConfig
 	Serper SerperConfig
 	Tavily TavilyConfig
+	// Keenable, Exa, YouCom, and Parallel are web search APIs that run on an
+	// index of their own. Like Serper and Tavily, each is off until Enabled is
+	// true and a key resolves, and then joins the default search.
+	Keenable KeenableConfig
+	Exa      ExaConfig
+	YouCom   YouComConfig
+	Parallel ParallelConfig
 	// Pixabay, Pexels, and YouTube are keyed media sources. Each is
 	// registered only when its API key resolves (PIXABAY_API_KEY /
 	// PEXELS_API_KEY / YOUTUBE_API_KEY by default) and Enabled is not
@@ -87,6 +94,8 @@ type Config struct {
 // BraveConfig controls the built-in Brave source. Without an API key,
 // Searchwire uses Brave's public HTML results. Supplying a key switches the
 // source to the official Brave Search API while preserving the source name.
+// The key also opens the "bravenews" source and the "brave" media source,
+// which run only when a call names them, because each request is billed.
 type BraveConfig struct {
 	// Enabled registers the Brave source. Default true.
 	Enabled *bool
@@ -120,6 +129,7 @@ type SerperConfig struct {
 // TavilyConfig controls the optional Tavily (AI search) source. The source is
 // registered only when Enabled is true (default false) and an API key resolves.
 // It then joins the default search, so every such search uses Tavily quota.
+// The same key opens "tavilynews", which runs only when a call names it.
 type TavilyConfig struct {
 	// Enabled registers the Tavily source. Default false.
 	Enabled *bool
@@ -129,6 +139,71 @@ type TavilyConfig struct {
 	// APIKeyEnv names the environment variable for APIKey
 	// (default TAVILY_API_KEY).
 	APIKeyEnv string
+}
+
+// KeenableConfig controls the optional Keenable source. A request costs the
+// same whatever the number of results.
+type KeenableConfig struct {
+	// Enabled registers the Keenable source. Default false.
+	Enabled *bool
+	// APIKey is sent as X-API-Key. When empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey
+	// (default KEENABLE_API_KEY).
+	APIKeyEnv string
+}
+
+// ExaConfig controls the optional Exa source.
+type ExaConfig struct {
+	// Enabled registers the Exa source. Default false.
+	Enabled *bool
+	// APIKey is sent as X-Api-Key. When empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey
+	// (default EXA_API_KEY).
+	APIKeyEnv string
+	// Type is Exa's search type. It overrides TypeEnv (default
+	// EXA_SEARCH_TYPE), then falls back to "lite", the cheapest. "auto" and
+	// the "deep" types rank better and cost more.
+	Type    string
+	TypeEnv string
+	// MaxResults caps the results asked for in one request, whatever the
+	// search limit is. Default 10, the number included in the price of a
+	// request; Exa bills each one above that. At most 100.
+	MaxResults int
+}
+
+// YouComConfig controls the optional You.com source. A request costs the same
+// whatever the number of results.
+type YouComConfig struct {
+	// Enabled registers the You.com source. Default false.
+	Enabled *bool
+	// APIKey is sent as X-API-Key. When empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey (default
+	// YDC_API_KEY, the name You.com uses).
+	APIKeyEnv string
+}
+
+// ParallelConfig controls the optional Parallel source.
+type ParallelConfig struct {
+	// Enabled registers the Parallel source. Default false.
+	Enabled *bool
+	// APIKey is sent as X-Api-Key. When empty, APIKeyEnv is read.
+	APIKey string
+	// APIKeyEnv names the environment variable for APIKey
+	// (default PARALLEL_API_KEY).
+	APIKeyEnv string
+	// Mode is Parallel's search mode. It overrides ModeEnv (default
+	// PARALLEL_SEARCH_MODE), then falls back to "fast". "basic" and
+	// "advanced" cost 5 times as much; "turbo" costs the same as "fast" but
+	// supports only English and Japanese queries.
+	Mode    string
+	ModeEnv string
+	// MaxResults caps the results asked for in one request, whatever the
+	// search limit is. Default 10, the number included in the price of a
+	// request; Parallel bills each one above that.
+	MaxResults int
 }
 
 // PixabayConfig controls the Pixabay image and video media source. Registered
@@ -286,7 +361,9 @@ type OpenAIConfig struct {
 	ModelEnv string
 }
 
-// PerplexityConfig controls web-grounded answers through the Agent API.
+// PerplexityConfig controls web-grounded answers through the Agent API. The
+// same key opens the "perplexity" search source, which returns pages instead
+// of an answer and runs only when a call names it.
 type PerplexityConfig struct {
 	// Enabled explicitly enables or disables the provider. When set to false,
 	// env var fallback is skipped. nil means default (enabled if key resolves).
@@ -298,6 +375,11 @@ type PerplexityConfig struct {
 	// to Perplexity's cost-focused low preset.
 	Preset    string
 	PresetEnv string
+	// SearchType is the search source's type. It overrides SearchTypeEnv
+	// (default PERPLEXITY_SEARCH_TYPE), then falls back to "fast". "web" costs
+	// 5 times as much.
+	SearchType    string
+	SearchTypeEnv string
 }
 
 // AnthropicConfig controls web-grounded answers through the Messages API.
@@ -517,6 +599,58 @@ func (c SemanticScholarConfig) apiKey() string {
 
 func (c HackerNewsConfig) resolved() bool {
 	return c.Enabled == nil || *c.Enabled
+}
+
+// optedIn reports an Enabled flag that defaults to false.
+func optedIn(flag *bool) bool { return flag != nil && *flag }
+
+// stringFromConfigOrEnv is keyFromConfigOrEnv with a fallback value.
+func stringFromConfigOrEnv(value, env, defaultEnv, fallback string) string {
+	if value = keyFromConfigOrEnv(value, env, defaultEnv); value != "" {
+		return value
+	}
+	return fallback
+}
+
+// billedResults resolves a MaxResults field: the results included in the base
+// price unless the caller asked for another number.
+func billedResults(configured, ceiling int) int {
+	if configured <= 0 {
+		return keyedBaseResults
+	}
+	return min(configured, ceiling)
+}
+
+func (c KeenableConfig) apiKey() string {
+	return keyFromConfigOrEnv(c.APIKey, c.APIKeyEnv, "KEENABLE_API_KEY")
+}
+
+func (c ExaConfig) apiKey() string {
+	return keyFromConfigOrEnv(c.APIKey, c.APIKeyEnv, "EXA_API_KEY")
+}
+
+func (c ExaConfig) source() exaSource {
+	return exaSource{
+		apiKey:     c.apiKey(),
+		searchType: stringFromConfigOrEnv(c.Type, c.TypeEnv, "EXA_SEARCH_TYPE", exaDefaultType),
+		maxResults: billedResults(c.MaxResults, exaMaxResults),
+	}
+}
+
+func (c YouComConfig) apiKey() string {
+	return keyFromConfigOrEnv(c.APIKey, c.APIKeyEnv, "YDC_API_KEY")
+}
+
+func (c ParallelConfig) apiKey() string {
+	return keyFromConfigOrEnv(c.APIKey, c.APIKeyEnv, "PARALLEL_API_KEY")
+}
+
+func (c ParallelConfig) source() parallelSource {
+	return parallelSource{
+		apiKey:     c.apiKey(),
+		mode:       stringFromConfigOrEnv(c.Mode, c.ModeEnv, "PARALLEL_SEARCH_MODE", parallelDefaultMode),
+		maxResults: billedResults(c.MaxResults, toolSearchMaxLimit),
+	}
 }
 
 type braveSettings struct {
@@ -810,7 +944,7 @@ func (g GitHubConfig) resolved() githubSettings {
 }
 
 func sourcesFromConfig(cfg Config) []source {
-	sources := make([]source, 0, 13)
+	sources := make([]source, 0, 22)
 	if settings := cfg.Brave.resolved(); settings.enabled {
 		sources = append(sources, braveSource{apiKey: settings.apiKey})
 	}
@@ -819,6 +953,18 @@ func sourcesFromConfig(cfg Config) []source {
 	}
 	if settings := cfg.Tavily.resolved(); settings.enabled && settings.apiKey != "" {
 		sources = append(sources, tavilySource{apiKey: settings.apiKey})
+	}
+	if key := cfg.Keenable.apiKey(); key != "" && optedIn(cfg.Keenable.Enabled) {
+		sources = append(sources, keenableSource{apiKey: key})
+	}
+	if src := cfg.Exa.source(); src.apiKey != "" && optedIn(cfg.Exa.Enabled) {
+		sources = append(sources, src)
+	}
+	if key := cfg.YouCom.apiKey(); key != "" && optedIn(cfg.YouCom.Enabled) {
+		sources = append(sources, youComSource{apiKey: key})
+	}
+	if src := cfg.Parallel.source(); src.apiKey != "" && optedIn(cfg.Parallel.Enabled) {
+		sources = append(sources, src)
 	}
 	sources = append(sources,
 		startpageSource{},
@@ -857,6 +1003,19 @@ func sourcesFromConfig(cfg Config) []source {
 	// Opt-in because every request spends Serper credits.
 	if key := cfg.Serper.activeKey(); key != "" {
 		sources = append(sources, serperNewsSource{apiKey: key}, serperScholarSource{apiKey: key})
+	}
+	// Opt-in because every request is billed and the keys have another use.
+	if settings := cfg.Brave.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, braveNewsSource{apiKey: settings.apiKey})
+	}
+	if settings := cfg.Tavily.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, tavilyNewsSource{apiKey: settings.apiKey})
+	}
+	if key := cfg.Perplexity.resolved().apiKey; key != "" {
+		sources = append(sources, perplexitySource{
+			apiKey:     key,
+			searchType: stringFromConfigOrEnv(cfg.Perplexity.SearchType, cfg.Perplexity.SearchTypeEnv, "PERPLEXITY_SEARCH_TYPE", perplexityDefaultSearchType),
+		})
 	}
 	// Opt-in because each covers one narrow corpus.
 	if key := cfg.selectedGoogleKey(GoogleDeveloperKnowledge); key != "" {

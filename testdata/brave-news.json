@@ -1,0 +1,25 @@
+{
+  "type": "news",
+  "query": {"original": "machine learning", "altered": null},
+  "results": [
+    {
+      "type": "news_result",
+      "title": "Example article title",
+      "url": "https://example.com/article",
+      "description": "Example <strong>description</strong> of the article.",
+      "age": "2 days ago",
+      "page_age": "2025-01-15T10:00:00",
+      "meta_url": {"scheme": "https", "netloc": "example.com", "hostname": "example.com", "path": "article"},
+      "thumbnail": {"src": "https://imgs.example.com/thumb.jpg", "original": null}
+    },
+    {
+      "type": "news_result",
+      "title": "Fresh article",
+      "url": "https://news.example.org/fresh",
+      "description": null,
+      "age": "3 hours ago",
+      "page_age": null,
+      "meta_url": null
+    }
+  ]
+}

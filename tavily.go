@@ -6,9 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
-const tavilyEndpoint = "https://api.tavily.com/search"
+const (
+	tavilyEndpoint = "https://api.tavily.com/search"
+	// tavilyMaxResults is the documented maximum; Tavily refuses a request
+	// that asks for more.
+	tavilyMaxResults = 20
+)
 
 type tavilySource struct {
 	apiKey string
@@ -20,19 +26,65 @@ func (s tavilySource) search(ctx context.Context, f *fetcher, query string, limi
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	body, err := json.Marshal(map[string]any{
+	resp, err := tavilyPost(ctx, f, s.apiKey, map[string]any{
 		"query":       query,
-		"max_results": limit,
+		"max_results": min(limit, tavilyMaxResults),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("build tavily request: %w", err)
-	}
-	headers := http.Header{"Authorization": []string{"Bearer " + s.apiKey}}
-	resp, err := f.postJSON(ctx, tavilyEndpoint, body, headers)
-	if err != nil {
-		return nil, redactErrorSecret(err, s.apiKey)
+		return nil, err
 	}
 	return parseTavilyResults(resp, limit)
+}
+
+func tavilyPost(ctx context.Context, f *fetcher, apiKey string, params map[string]any) ([]byte, error) {
+	return postSearchJSON(ctx, f, "tavily", tavilyEndpoint, apiKey, http.Header{"Authorization": {"Bearer " + apiKey}}, params)
+}
+
+// tavilyNewsSource is Tavily's news topic. It spends the same credits as the
+// web search, so it runs only when a call names it.
+type tavilyNewsSource struct{ apiKey string }
+
+func (tavilyNewsSource) name() string         { return "tavilynews" }
+func (tavilyNewsSource) optIn() bool          { return true }
+func (tavilyNewsSource) trustedRanking() bool { return true }
+
+func (s tavilyNewsSource) search(ctx context.Context, f *fetcher, query string, limit int) ([]sourceResult, error) {
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	resp, err := tavilyPost(ctx, f, s.apiKey, map[string]any{
+		"query":       query,
+		"max_results": min(limit, tavilyMaxResults),
+		"topic":       "news",
+	})
+	if err != nil {
+		return nil, err
+	}
+	return parseTavilyNews(resp, limit)
+}
+
+func parseTavilyNews(body []byte, limit int) ([]sourceResult, error) {
+	var payload struct {
+		Results []struct {
+			Title         string `json:"title"`
+			URL           string `json:"url"`
+			Content       string `json:"content"`
+			PublishedDate string `json:"published_date"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, fmt.Errorf("parse tavily news response: %w", err)
+	}
+	hits := make([]keyedHit, len(payload.Results))
+	for i, item := range payload.Results {
+		// The date comes as "Tue, 11 Mar 2025 17:00:00 GMT".
+		date := ""
+		if t, err := time.Parse(time.RFC1123, strings.TrimSpace(item.PublishedDate)); err == nil {
+			date = t.Format(time.DateOnly)
+		}
+		hits[i] = keyedHit{item.Title, item.URL, datedSnippet(date, item.Content)}
+	}
+	return rankKeyedHits(hits, limit), nil
 }
 
 type tavilyResponse struct {

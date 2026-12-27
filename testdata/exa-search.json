@@ -1,0 +1,23 @@
+{
+  "requestId": "c3174df2b9cd5afbc64cdf79f3719b19",
+  "resolvedSearchType": "",
+  "results": [
+    {
+      "id": "https://example.com/llm",
+      "title": "An example result",
+      "url": "https://example.com/llm",
+      "publishedDate": "2025-04-14T00:00:00.000Z",
+      "highlights": ["First relevant excerpt.", "Second relevant excerpt."],
+      "image": "https://example.com/llm.png"
+    },
+    {
+      "id": "https://example.org/untitled/",
+      "title": null,
+      "url": "https://example.org/untitled/",
+      "highlights": ["Excerpt of a page without a title."],
+      "favicon": "https://example.org/favicon.ico"
+    }
+  ],
+  "searchTime": 1324.3,
+  "costDollars": {"total": 0.004, "search": {"neural": 0.004}}
+}
