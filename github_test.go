@@ -175,3 +175,18 @@ func TestSanitizeSnippetStripsMarkupAndEntities(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+// TestSanitizeSnippetKeepsComparisons: a "<" that opens no tag used to drop
+// everything after it.
+func TestSanitizeSnippetKeepsComparisons(t *testing.T) {
+	for in, want := range map[string]string{
+		"fails when n < 10 and m > 3":  "fails when n < 10 and m > 3",
+		"if a &lt; b then <b>stop</b>": "if a < b then stop",
+		"<!-- note --><p>text</p>":     "text",
+		"cut off in <a hre":            "cut off in <a hre",
+	} {
+		if got := sanitizeSnippet(in); got != want {
+			t.Errorf("sanitizeSnippet(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

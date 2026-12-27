@@ -224,21 +224,39 @@ func sanitizeSnippet(value string) string {
 // punctuation ("<b>x</b>." → "x .").
 var spaceBeforePunct = strings.NewReplacer(" .", ".", " ,", ",", " ;", ";", " :", ":", " !", "!", " ?", "?", " )", ")")
 
-// replaceTags substitutes every <...> tag in raw with sep.
+// replaceTags substitutes every <...> tag in raw with sep. A "<" that opens no
+// tag is text: "a < b" and a tag cut off at the end of raw are kept.
 func replaceTags(raw, sep string) string {
 	var b strings.Builder
 	b.Grow(len(raw))
-	inTag := false
-	for _, r := range raw {
-		switch {
-		case r == '<':
-			inTag = true
-		case r == '>' && inTag:
-			inTag = false
-			b.WriteString(sep)
-		case !inTag:
-			b.WriteRune(r)
+	for {
+		start := strings.IndexByte(raw, '<')
+		if start < 0 {
+			break
 		}
+		if !opensTag(raw[start+1:]) {
+			b.WriteString(raw[:start+1])
+			raw = raw[start+1:]
+			continue
+		}
+		end := strings.IndexByte(raw[start:], '>')
+		if end < 0 {
+			break
+		}
+		b.WriteString(raw[:start])
+		b.WriteString(sep)
+		raw = raw[start+end+1:]
 	}
+	b.WriteString(raw)
 	return b.String()
+}
+
+// opensTag reports whether the text after a "<" starts a tag, a closing tag,
+// a comment, or a declaration.
+func opensTag(rest string) bool {
+	if rest == "" {
+		return false
+	}
+	c := rest[0]
+	return c == '/' || c == '!' || c == '?' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
