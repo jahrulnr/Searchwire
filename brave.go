@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -45,20 +44,12 @@ func (b braveSource) search(ctx context.Context, f *fetcher, query string, limit
 }
 
 func (b braveSource) searchAPI(ctx context.Context, f *fetcher, query string, limit int) ([]sourceResult, error) {
-	endpoint := url.URL{
-		Scheme: "https",
-		Host:   "api.search.brave.com",
-		Path:   "/res/v1/web/search",
-	}
-	params := endpoint.Query()
-	params.Set("q", query)
-	params.Set("count", strconv.Itoa(min(limit, braveAPIMaxCount)))
-	endpoint.RawQuery = params.Encode()
-
-	headers := http.Header{"X-Subscription-Token": []string{b.apiKey}}
-	body, err := f.getWithHeaders(ctx, endpoint.String(), "application/json", []string{"application/json"}, headers)
+	body, err := braveGet(ctx, f, b.apiKey, "/res/v1/web/search", url.Values{
+		"q":     {query},
+		"count": {strconv.Itoa(min(limit, braveAPIMaxCount))},
+	})
 	if err != nil {
-		return nil, redactErrorSecret(err, b.apiKey)
+		return nil, err
 	}
 	return parseBraveAPIResults(body, limit)
 }

@@ -24,6 +24,7 @@ type fusedCandidate struct {
 	sourcePriority int
 	bestRank       int
 	relevance      float64
+	votes          ballot
 }
 
 var trackingParamPrefixes = []string{"utm_", "fbclid", "gclid"}
@@ -31,18 +32,27 @@ var trackingParamPrefixes = []string{"utm_", "fbclid", "gclid"}
 // fuseResults merges per-source hits by canonical URL with reciprocal-rank
 // fusion, then (when query is non-empty) rescales by lexical relevance so
 // off-topic hits from keyless sources sink. See applyRelevance.
+//
+// Each index votes once per page: neither a source that lists a page twice
+// nor two sources that serve the same index (see indexFamily) outvote others.
 func fuseResults(query string, emb *staticEmbedder, outcomes []sourceOutcome, sources []source, limit int) []Result {
 	byKey := make(map[string]*fusedCandidate)
 	sourcePriority := make(map[string]int, len(sources))
 	trusted := make(map[string]bool, len(sources))
+	family := make(map[string]string, len(sources))
 	for i, src := range sources {
 		sourcePriority[src.name()] = i
 		trusted[src.name()] = hasTrustedRanking(src)
+		family[src.name()] = indexFamily(src)
 	}
 
 	for _, outcome := range outcomes {
 		srcName := outcome.name
 		priority := sourcePriority[srcName]
+		voter := family[srcName]
+		if voter == "" {
+			voter = srcName
+		}
 		for _, item := range outcome.results {
 			key, canonical, err := canonicalURL(item.url)
 			if err != nil || key == "" {
@@ -59,10 +69,11 @@ func fuseResults(query string, emb *staticEmbedder, outcomes []sourceOutcome, so
 					score:          score,
 					sourcePriority: priority,
 					bestRank:       item.rank,
+					votes:          ballot{voter: score},
 				}
 				continue
 			}
-			existing.score += score
+			existing.score += existing.votes.cast(voter, score)
 			// Prefer the https form when sources disagree on scheme.
 			if strings.HasPrefix(existing.url, "http://") && strings.HasPrefix(canonical, "https://") {
 				existing.url = canonical

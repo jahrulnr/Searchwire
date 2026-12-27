@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +117,43 @@ func TestLiveSearchMedia(t *testing.T) {
 			log.Printf("%s partial source failure: %s: %s", run.file, e.Source, e.Error)
 		}
 		log.Printf("%s: %d results, %d errors, %d warnings", run.file, len(out.Results), len(out.Errors), len(out.Warnings))
+	}
+}
+
+// TestLiveKeyedSources sends one real search to each source named in
+// SEARCHWIRE_LIVE_SOURCES (comma-separated) with the caller's own key. Every
+// one of them is a billed request, so nothing runs unless it is named.
+func TestLiveKeyedSources(t *testing.T) {
+	names := strings.FieldsFunc(os.Getenv("SEARCHWIRE_LIVE_SOURCES"), func(r rune) bool { return r == ',' || r == ' ' })
+	if len(names) == 0 {
+		t.Skip("set SEARCHWIRE_LIVE_SOURCES=keenable,exa to send one real request to each")
+	}
+	on := true
+	s := New(Config{
+		Serper:   SerperConfig{Enabled: &on},
+		Tavily:   TavilyConfig{Enabled: &on},
+		Keenable: KeenableConfig{Enabled: &on},
+		Exa:      ExaConfig{Enabled: &on},
+		YouCom:   YouComConfig{Enabled: &on},
+		Parallel: ParallelConfig{Enabled: &on},
+	})
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			if !slices.Contains(s.Sources(), name) {
+				t.Fatalf("%s is not registered: is its key set?", name)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			resp, err := s.SearchWithOptions(ctx, "Go context cancellation", SearchOptions{Limit: 3, Sources: []string{name}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(resp.Results) == 0 {
+				t.Fatal("the reply parsed to no results")
+			}
+			for _, r := range resp.Results {
+				t.Logf("%s\n  %s\n  %s", r.Title, r.URL, truncateSnippet(r.Snippet, 160))
+			}
+		})
 	}
 }

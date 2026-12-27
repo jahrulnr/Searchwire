@@ -1,0 +1,22 @@
+{
+  "query": "example news",
+  "images": [],
+  "results": [
+    {
+      "title": "Example headline",
+      "url": "https://news.example.com/story",
+      "content": "What happened, in short.",
+      "score": 0.81025416,
+      "raw_content": null,
+      "published_date": "Tue, 11 Mar 2025 17:00:00 GMT"
+    },
+    {
+      "title": "Undated headline",
+      "url": "https://news.example.com/undated",
+      "content": "No date here.",
+      "score": 0.5
+    }
+  ],
+  "response_time": 1.67,
+  "request_id": "123e4567-e89b-12d3-a456-426614174111"
+}

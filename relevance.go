@@ -25,7 +25,7 @@ import (
 //	coverage = lexical + (1-lexical) * semantic
 //
 // Hits from sources that rank with their own relevance model (API-backed
-// search such as Brave API, Serper, Tavily, Semantic Scholar) keep their
+// search such as Brave API, Serper, Tavily, Exa, Semantic Scholar) keep their
 // fusion score untouched. Nothing is dropped: off-topic hits sink and fall
 // past the limit when enough on-topic hits exist.
 

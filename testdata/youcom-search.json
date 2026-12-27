@@ -1,0 +1,24 @@
+{
+  "results": {
+    "web": [
+      {
+        "url": "https://example.com/article",
+        "title": "Example article title",
+        "description": "Short description of the page.",
+        "snippets": ["A keyword-centred fragment."],
+        "page_age": "2026-01-15T10:00:00",
+        "favicon_url": "https://you.com/favicon?domain=example.com&size=128"
+      },
+      {
+        "url": "https://example.org/other",
+        "title": "Another title",
+        "description": "",
+        "snippets": ["First fragment.", "Second fragment."]
+      }
+    ],
+    "knowledge": [
+      {"type": "answer", "title": "Example knowledge title", "attribution": [{"name": "Example Provider"}], "description": "Not a web page."}
+    ]
+  },
+  "metadata": {"search_uuid": "00000000-0000-0000-0000-000000000000", "query": "example query", "latency": 0.61}
+}

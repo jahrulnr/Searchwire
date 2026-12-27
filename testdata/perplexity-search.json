@@ -1,0 +1,19 @@
+{
+  "results": [
+    {
+      "title": "Example Result Title",
+      "url": "https://example.com/post",
+      "snippet": "A short excerpt relevant to the query.",
+      "date": "2025-03-01",
+      "last_updated": "2025-06-15"
+    },
+    {
+      "title": "Undated result",
+      "url": "https://example.com/undated",
+      "snippet": "Another excerpt.",
+      "date": null,
+      "last_updated": null
+    }
+  ],
+  "id": "00000000-0000-0000-0000-000000000000"
+}

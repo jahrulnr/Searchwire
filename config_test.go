@@ -117,8 +117,9 @@ func TestBraveDisabledRemovesSource(t *testing.T) {
 
 func TestBraveAPIKeyReplacesHTMLSource(t *testing.T) {
 	s := New(Config{Brave: BraveConfig{APIKey: "brave_test_key"}})
-	if len(s.sources) != 10 {
-		t.Fatalf("sources = %d", len(s.sources))
+	// The same key also opens the opt-in bravenews source.
+	if len(s.sources) != 11 || !containsString(sourceNames(s.sources), "bravenews") {
+		t.Fatalf("sources = %v", sourceNames(s.sources))
 	}
 	brave, ok := s.sources[0].(braveSource)
 	if !ok || brave.apiKey != "brave_test_key" {

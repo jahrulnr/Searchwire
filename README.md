@@ -153,6 +153,8 @@ type Result struct {
 }
 ```
 
+Each index has one vote per page. Startpage and Serper both serve Google's results, so a page that only those two return counts as one opinion, not two; the same goes for a provider's web and news search. `Sources` still lists every source that returned the page.
+
 When two results tie on score, earlier-configured sources win (see [Built-in sources](#built-in-sources)). Source failures never abort a search while at least one source succeeds — they are reported per-source in `Response.Errors`.
 
 **Per-call limit.** By default each search returns `Config.Limit` results (default **10**) and asks each source for that many candidates. To override it without rebuilding the searcher:
@@ -173,6 +175,7 @@ The same `Limit` value bounds both what each source is asked for and how many fu
 - Pexels: a free key, from the environment variable PEXELS_API_KEY or Config.Pexels. Images and videos. Pexels allows 200 requests per hour and 20,000 per month. The source is registered only when a key resolves.
 - YouTube: a Google API key, from the environment variable YOUTUBE_API_KEY or Config.YouTube. Videos as references only: each result links to the video page and carries a thumbnail; no file is downloaded. Each video search makes one search.list call and one videos.list call. The source is registered only when a key resolves.
 - Serper (opt-in): images and videos from the open web, through the same `SERPER_API_KEY` as the web source. It runs only when `sources` names `serper`, because each kind asked for spends credits. Google reports no licence for these results, so licenseKind is always unknown.
+- Brave (opt-in): images and videos from the open web, through the same `BRAVE_SEARCH_API_KEY` as the web source. It runs only when `sources` names `brave`, one billed request per kind. Brave reports no licence either.
 - Licence: every result has licenseKind (normalised) and licenseRaw (the provider's own string, or the Creative Commons code the provider's licence URL names). licenseKind values: cc0, public-domain, cc-by, cc-by-sa, cc-by-nc, cc-by-nd, cc-by-nc-sa, cc-by-nc-nd, other, unknown. Pixabay and Pexels licences are not Creative Commons, so they appear as other with the provider's licence name. Show the attribution with any use of the media.
 - Freesound is not a default source. Its API terms allow non-commercial use only, unless the licensee holds a commercial licence. searchwire does not query Freesound directly.
 - Limitation: kind filtering runs after the provider's text search, so a query can return fewer results of one kind than the limit.
@@ -252,7 +255,7 @@ MCP tool emits. Names are exported as `ToolSearch`, `ToolFetch`,
 `ToolSearchMedia`, `ToolSearchProducts`, `ToolSearchPlaces`, `ToolAnswer` so hosts can filter without string literals.
 `search_media` takes `query` plus optional `kinds` (`image`, `audio`,
 `video`), `limit` (per kind), and `sources` (`openverse`, `commons`,
-`internetarchive`, `pixabay`, `pexels`, `youtube`, `serper`). Only sources that are registered
+`internetarchive`, `pixabay`, `pexels`, `youtube`, `brave`, `serper`). Only sources that are registered
 appear in the schema's enum. Tool errors are redacted of every credential
 the Searcher resolved at construction.
 
@@ -280,7 +283,7 @@ searchwire-mcp
 |------|-------|--------|
 | `search` | `{ "query": string, "limit"?: number (1–50), "sources"?: string[] }` | Compact JSON: `query`, `results[]` (`title`, `url`, `snippet` ≤320 bytes, `sources`, `score` rounded to 3 decimals), `errors[]` (`source`, `error`), `warnings[]` |
 | `fetch` | `{ "url": string, "max_bytes"?: number }` | Page JSON (`url`, `finalUrl`, `statusCode`, `contentType`, `title`, `text`, `links`, `headers`, `redirects`, `truncated`, `bytes`, `describedBy`, `markdownAlt`, `markdownAltUsed?`, `llmsTxt?`, `tempFile?`); `text` keeps block structure (markdown-style headings, `- ` list items, fenced `<pre>` code with indentation), `links[]` (`text`, `href`) are absolute, deduplicated, and exclude same-page anchors |
-| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–20 per kind per page), "page"?: number (1–10), "sources"?: string[] (openverse, commons, internetarchive, pixabay, pexels, youtube, serper) }` | Media JSON: `query`, `page`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
+| `search_media` | `{ "query": string, "kinds"?: string[] (image, audio, video), "limit"?: number (1–20 per kind per page), "page"?: number (1–10), "sources"?: string[] (openverse, commons, internetarchive, pixabay, pexels, youtube, brave, serper) }` | Media JSON: `query`, `page`, `results[]` (`kind`, `title`, `pageUrl`, `mediaUrl?`, `thumbnailUrl?`, `creator?`, `attribution`, `licenseKind`, `licenseRaw?`, `licenseUrl?`, `width?`, `height?`, `durationSeconds?`, `sources`, `score`), `errors[]` (`source`, `error`), `warnings[]` |
 | `search_products` | `{ "query": string, "limit"?: number (1–20), "page"?: number (1–10), "country"?: string, "language"?: string }` | `query`, `results[]` (`title`, `url`, `merchant?`, `price?`, `delivery?`, `rating?`, `ratingCount?`, `imageUrl?`); registered only when Serper is enabled |
 | `search_places` | same as `search_products` | `query`, `results[]` (`name`, `address?`, `category?`, `phone?`, `website?`, `mapsUrl`, `latitude?`, `longitude?`, `rating?`, `ratingCount?`); registered only when Serper is enabled |
 | `answer` | `{ "question": string, "provider"?: string }` | Answer JSON (`question`, `answer`, `provider`, `searchStatus`); registered only when an answer-provider key is available |
@@ -327,12 +330,13 @@ configuration or its env var.
 
 | Variable | Scope | Description |
 |----------|-------|-------------|
-| `BRAVE_SEARCH_API_KEY` | library | Optional official Brave Search API key; replaces the Brave HTML adapter when set |
+| `BRAVE_SEARCH_API_KEY` | library | Optional official Brave Search API key; replaces the Brave HTML adapter when set, and opens the opt-in `bravenews` source and `brave` media source |
 | `OPENROUTER_API_KEY` | library | Optional OpenRouter key; enables the `openrouter` answer provider |
 | `OPENROUTER_MODEL` | library | OpenRouter answer model (default `openrouter/auto`) |
 | `OPENAI_API_KEY` | library | Optional OpenAI key; enables the `openai` answer provider (falls back to `OPENAI`) |
 | `OPENAI_MODEL` | library | OpenAI answer model (default `gpt-5.6-luna`) |
-| `PERPLEXITY_API_KEY` | library | Optional Perplexity key; enables the `perplexity` answer provider |
+| `PERPLEXITY_API_KEY` | library | Optional Perplexity key; enables the `perplexity` answer provider and the opt-in `perplexity` search source |
+| `PERPLEXITY_SEARCH_TYPE` | library | Perplexity search source type (default `fast`; `web` costs 5 times as much) |
 | `PERPLEXITY_PRESET` | library | Perplexity Agent API preset (default `low`) |
 | `ANTHROPIC_API_KEY` | library | Optional Anthropic key; enables the `anthropic` answer provider |
 | `ANTHROPIC_MODEL` | library | Anthropic answer model (default `claude-haiku-4-5`) |
@@ -353,6 +357,12 @@ configuration or its env var.
 | `SERPER_API_KEY` | library | Optional Serper.dev API key. `searchwire-mcp` enables Serper when it is set; library callers also set `Config.Serper.Enabled` |
 | `GOOGLE_API_KEY` | library | Optional Google Cloud API key for YouTube, Developer Knowledge, Books, and Fact Check. `searchwire-mcp` checks at startup which of them the key may use and logs the outcome to stderr; library callers use `NewChecked` or `Config.Google.Services`. See [Google](#google) |
 | `TAVILY_API_KEY` | library | Optional Tavily API key. `searchwire-mcp` enables Tavily when it is set, so every default search uses Tavily quota; library callers also set `Config.Tavily.Enabled` |
+| `KEENABLE_API_KEY` | library | Optional Keenable key. `searchwire-mcp` enables Keenable when it is set; library callers also set `Config.Keenable.Enabled` |
+| `EXA_API_KEY` | library | Optional Exa key. `searchwire-mcp` enables Exa when it is set; library callers also set `Config.Exa.Enabled` |
+| `EXA_SEARCH_TYPE` | library | Exa search type (default `lite`, the cheapest; `auto` and the `deep` types cost more) |
+| `YDC_API_KEY` | library | Optional You.com key. `searchwire-mcp` enables You.com when it is set; library callers also set `Config.YouCom.Enabled` |
+| `PARALLEL_API_KEY` | library | Optional Parallel key. `searchwire-mcp` enables Parallel when it is set; library callers also set `Config.Parallel.Enabled` |
+| `PARALLEL_SEARCH_MODE` | library | Parallel search mode (default `fast`; `basic` and `advanced` cost 5 times as much) |
 | `PIXABAY_API_KEY` | library | Free key for Pixabay media; Pixabay is registered only when it resolves. Set `Config.Pixabay.APIKey` or `APIKeyEnv` to override |
 | `PEXELS_API_KEY` | library | Free key for Pexels media; Pexels is registered only when it resolves. Set `Config.Pexels.APIKey` or `APIKeyEnv` to override |
 | `YOUTUBE_API_KEY` | library | YouTube Data API v3 key. Enables YouTube video references in SearchMedia. Quota: search.list has its own bucket, 100 calls per day per project by default, each call costs 1 unit; videos.list costs 1 unit; other endpoints share 10,000 units per day. One video search makes one search.list call and one videos.list call. `searchwire-mcp` also tries this key for the other Google services when `GOOGLE_API_KEY` is not set. |
@@ -362,7 +372,7 @@ configuration or its env var.
 | `SEARCHWIRE_MAX_BYTES` | adapter | Default fetch/response byte budget (unset = library default) |
 | `SEARCHWIRE_TEMP_DIR` | adapter | Directory used to materialize truncated fetch artifacts (default `$TMPDIR/searchwire`). The full extracted text is written here when `fetch` truncates, and surfaced to the agent as the `tempFile` field so it can read the rest with `file_read` (or framework equivalents). |
 
-Latency: search fans out across 4 sources and may take up to the configured timeout (default 10s). Clients should set appropriate tool timeouts.
+Latency: search asks all default sources at once and may take up to the configured timeout (default 10s). Clients should set appropriate tool timeouts.
 
 ### Example MCP client config
 
@@ -409,6 +419,12 @@ Searchwire fans out concurrently to:
 6. Hacker News (Algolia HN Search API, stories; no key required)
 7. Serper.dev (Google Search API; requires SERPER_API_KEY)
 8. Tavily (AI search; requires TAVILY_API_KEY)
+9. Keenable (own index; requires KEENABLE_API_KEY)
+10. Exa (own index; requires EXA_API_KEY)
+11. You.com (own index; requires YDC_API_KEY)
+12. Parallel (own index; requires PARALLEL_API_KEY)
+
+Sources 7 to 12 spend quota or credits on every default search. See [Search APIs with a key](#search-apis-with-a-key) for what each one costs and how to keep a key for named searches only.
 
 Opt-in scholarly sources (registered, but they run only when a search names them in
 `SearchOptions.Sources` / the tool's `sources` argument, or they are listed in
@@ -422,12 +438,15 @@ Opt-in scholarly sources (registered, but they run only when a search names them
 | `europepmc` | Life sciences, includes PubMed and preprints | None |
 | `crossref` | Journal articles only (`type:journal-article`), including many regional journals | None |
 
-More opt-in sources come with a Serper or Google key:
+More opt-in sources come with a Serper, Brave, Tavily, Perplexity, or Google key:
 
 | Source | Coverage | Key |
 |--------|----------|-----|
 | `serpernews` | Google News articles; snippets start with `[source · date]` | Serper |
 | `serperscholar` | Google Scholar, with citation counts | Serper |
+| `bravenews` | News articles from Brave's index; snippets start with `[site · date]` | Brave |
+| `tavilynews` | News articles from Tavily; snippets start with `[date]` when it is known | Tavily |
+| `perplexity` | Web pages from Perplexity's own index, with no generated text | Perplexity |
 | `developerknowledge` | Google's official developer and Cloud documentation; one hit per page, with the best-matching passage as its snippet | Google |
 | `googlebooks` | Books and magazines; snippets start with `[authors · publisher · date]` | Google |
 | `factcheck` | Published fact checks; snippets start with `[publisher · rating · date]` | Google |
@@ -475,7 +494,7 @@ done
 export SEARCHWIRE_EMBEDDING_MODEL=~/.cache/searchwire/potion-base-8M
 ```
 
-Sources with their own relevance model (Brave API, Serper, Tavily, Semantic Scholar) are exempt;
+Sources with their own relevance model (Brave API, Serper, Tavily, Keenable, Exa, You.com, Parallel, Perplexity, Semantic Scholar) are exempt;
 the rescaling targets keyless scrapers and indexes. `score` stays relative to the top hit (top = 1).
 
 Unknown names in `SearchOptions.Sources` / the tool's `sources` are ignored and reported in
@@ -528,6 +547,10 @@ searcher := searchwire.New(searchwire.Config{
 		Enabled: &enabled, // off by default
 		APIKey:  "...",    // or read TAVILY_API_KEY
 	},
+	Keenable: searchwire.KeenableConfig{
+		Enabled: &enabled, // off by default; Exa, YouCom, and Parallel work the same way
+		APIKey:  "...",    // or read KEENABLE_API_KEY
+	},
 })
 ```
 
@@ -544,6 +567,11 @@ key is present, Searchwire replaces it with the official
 [Brave Web Search API](https://api-dashboard.search.brave.com/app/documentation/web-search/get-started)
 under the same `brave` source name; it does not query both or double-count
 duplicate results.
+
+Brave's Search plan also covers news, images, and videos, so the same key opens the
+`bravenews` source and the `brave` media source. Both run only when a call names them.
+Searchwire does not check at startup whether your plan includes them, because Brave bills
+every request; a key without access gets Brave's own error on the call that needs it.
 
 The same resolved key enables `Searcher.CanAnswer()` and `Searcher.Answer()`
 using Brave's single-search
@@ -681,6 +709,41 @@ The Custom Search JSON API is not supported: Google
 [closed it to new customers](https://developers.google.com/custom-search/v1/overview) and gives
 existing ones until January 1, 2027 to move. `GoogleConfig.CX` and `CXEnv` have no effect.
 
+### Search APIs with a key
+
+Every source here is optional, and each default search sends one request to each one you enable.
+Prices were read from the providers' own pages on December 27, 2026 unless noted, and can change.
+
+| Source | Key | One default search costs | Free allowance |
+|--------|-----|--------------------------|----------------|
+| `keenable` | `KEENABLE_API_KEY` | $0.004, the same for 1 or 50 results | 100,000 requests a month, no card |
+| `exa` | `EXA_API_KEY` | $0.004 (`lite`) | $10 of credit a month, about 2,500 `lite` searches; Exa may ask for a card to verify you |
+| `youcom` | `YDC_API_KEY` | $0.005, the same for 1 or 100 results | $10 at signup and $90 after verification, valid 90 days, no card |
+| `parallel` | `PARALLEL_API_KEY` | $0.001 (`fast`) | $5 a month with a card on file, and up to $80 at signup |
+| `brave` with a key | `BRAVE_SEARCH_API_KEY` | $0.005 | $5 of credit a month, card needed |
+| `tavily` | `TAVILY_API_KEY` | 1 credit ($0.008 pay-as-you-go) | 1,000 credits a month, no card |
+| `serper` | `SERPER_API_KEY` | 1 credit, or 2 above 10 results (third-party reports) | 2,500 searches once, no card |
+
+With all seven enabled, one default search costs about $0.03 once the free allowances are used up.
+`SEARCHWIRE_DEFAULT_SOURCES` / `Config.DefaultSources` decides which sources take part; the others
+keep working when a call names them. For example, `SEARCHWIRE_DEFAULT_SOURCES=keenable,wikipedia,github`
+keeps every other key for named searches.
+
+Modes that cost more are off until you ask for them:
+
+- Exa and Parallel include 10 results in the price and bill each one above that, so Searchwire asks them for at most 10 even when `limit` is higher. Raise `Config.Exa.MaxResults` or `Config.Parallel.MaxResults` to pay for more.
+- `Config.Exa.Type` / `EXA_SEARCH_TYPE`: `lite` by default. `auto` costs $0.007, `deep` $0.012.
+- `Config.Parallel.Mode` / `PARALLEL_SEARCH_MODE`: `fast` by default. `basic` and `advanced` cost $0.005. `turbo` costs the same as `fast` but supports only English and Japanese queries.
+- The `perplexity` search source shares its key with the answer provider, so it runs only when named: $0.001 with the default `fast` type, $0.005 with `web` (read October 2026). Perplexity lists no free allowance.
+
+A snippet starts with `[YYYY-MM-DD]` when the provider knows when the page was published. When a
+balance or allowance runs out, the source is reported in `errors` (402 from Keenable, Exa, and
+You.com; 432 from Tavily) and the other sources still answer.
+
+[docs/search-provider-contracts.md](docs/search-provider-contracts.md) lists the documentation each
+adapter follows, what has not been tried against the real service, and one command to try it with
+your own key.
+
 ### Tavily
 
 | Field | Default | Description |
@@ -692,6 +755,9 @@ existing ones until January 1, 2027 to move. `GoogleConfig.CX` and `CXEnv` have 
 Tavily is an [AI search API](https://tavily.com) that returns ranked results with
 content snippets. Nothing is registered unless `Enabled` is true and a key resolves.
 There is no HTML fallback.
+
+The same key opens `tavilynews`, Tavily's news topic, which runs only when a call names it.
+Tavily returns at most 20 results per request.
 
 Once registered, `tavily` joins the default search, so every search that names no sources
 makes one Tavily request and uses its quota. To keep the key for named searches only, list
@@ -717,7 +783,7 @@ When at least one source succeeds, `Search` returns a `*Response` with merged re
 - Text and web results by default. Media search (images, audio, and video from Openverse and Wikimedia Commons) is a separate tool, `search_media`, and never mixes with web results. Every media result carries its licence and attribution.
 - YouTube results are references: a link to the video page and a thumbnail. Their licence is YouTube's standard licence unless licenseKind is cc-by. The Creative Commons version behind YouTube's CC option is not stated in YouTube's API docs, so licenseRaw says "CC BY" with no version. Downloads are not supported by design.
 - Fetch is text-oriented (no headless browser / JS execution).
-- No CAPTCHA solving, proxy rotation, or anti-bot bypasses. When a scraped source (Brave HTML, Startpage) answers with a bot challenge, it is reported in `errors` as `source served a bot challenge instead of results` rather than silently contributing zero hits; set `BRAVE_SEARCH_API_KEY` (or Serper/Tavily) for reliable coverage.
+- No CAPTCHA solving, proxy rotation, or anti-bot bypasses. When a scraped source (Brave HTML, Startpage) answers with a bot challenge, it is reported in `errors` as `source served a bot challenge instead of results` rather than silently contributing zero hits; set a key for one of the [search APIs](#search-apis-with-a-key) for reliable coverage.
 - Not a promise of SearXNG parity or engine compatibility.
 
 ## Development
@@ -731,6 +797,8 @@ go test ./...
 go test -race ./...
 go vet ./...
 SEARCHWIRE_LIVE=1 go test -run TestLiveSearch -v
+# one real, billed request to each named source, with your own keys:
+SEARCHWIRE_LIVE_SOURCES=keenable,exa go test -run TestLiveKeyedSources -v
 ```
 
 ## Identity and license

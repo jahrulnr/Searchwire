@@ -109,6 +109,9 @@ const (
 var optInSourceHints = map[string]string{
 	"serpernews":                     "recent news articles, spends paid credits",
 	"serperscholar":                  "Google Scholar, spends paid credits",
+	"bravenews":                      "recent news articles, spends paid credits",
+	"tavilynews":                     "recent news articles, spends paid credits",
+	"perplexity":                     "Perplexity's own web index, pages only, spends paid credits",
 	string(GoogleDeveloperKnowledge): "Google's official developer and Cloud documentation",
 	string(GoogleBooks):              "books and magazines",
 	string(GoogleFactCheck):          "published fact checks of a claim",

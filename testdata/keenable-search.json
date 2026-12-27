@@ -1,0 +1,22 @@
+{
+  "id": "srch_0000000000000000",
+  "query": "post-training quantization LLM",
+  "mode": "pro",
+  "results": [
+    {
+      "id": "res_0000000000000001",
+      "title": "Example paper on quantization",
+      "url": "https://arxiv.org/abs/0000.00001",
+      "snippet": "We study **post-training**\nquantization of language models.",
+      "published_at": "2026-10-30T00:00:00Z",
+      "acquired_at": "2026-11-03T08:57:22Z"
+    },
+    {
+      "id": "res_0000000000000002",
+      "title": "example.com/quantization.pdf",
+      "url": "https://example.com/quantization.pdf",
+      "acquired_at": "2026-11-03T08:57:22Z"
+    }
+  ],
+  "usage": {"sku": "search.pro", "amount": 1, "credits": 1, "paid": 0, "credits_remaining": 99999}
+}

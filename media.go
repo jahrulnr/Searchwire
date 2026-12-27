@@ -79,8 +79,8 @@ type MediaOptions struct {
 	// Sources restricts the query to the named registered media sources.
 	// Names are matched case-insensitively after trimming whitespace;
 	// unknown names are ignored and reported in MediaResponse.Warnings.
-	// Empty means every media source except opt-in ones ("serper", which
-	// spends credits) participates.
+	// Empty means every media source except opt-in ones ("brave" and
+	// "serper", which spend credits) participates.
 	Sources []string
 }
 
@@ -130,6 +130,7 @@ type mediaSourceOutcome struct {
 type mediaCandidate struct {
 	result         MediaResult
 	score          float64
+	votes          ballot
 	sourcePriority int
 	bestRank       int
 }
@@ -423,12 +424,14 @@ func fuseMediaResults(outcomes []mediaSourceOutcome, kinds []MediaKind, limit in
 						Sources:         []string{outcome.name},
 					},
 					score:          score,
+					votes:          ballot{outcome.name: score},
 					sourcePriority: outcomeIndex,
 					bestRank:       item.rank,
 				}
 				continue
 			}
-			candidate.score += score
+			// A page that one source lists twice still gets one vote from it.
+			candidate.score += candidate.votes.cast(outcome.name, score)
 			if !containsString(candidate.result.Sources, outcome.name) {
 				candidate.result.Sources = append(candidate.result.Sources, outcome.name)
 			}
@@ -522,6 +525,9 @@ func mediaSourcesFromConfig(cfg Config) []mediaSource {
 		sources = append(sources, youtubeSource{apiKey: settings.apiKey})
 	} else if key := cfg.selectedGoogleKey(GoogleYouTube); key != "" {
 		sources = append(sources, youtubeSource{apiKey: key})
+	}
+	if settings := cfg.Brave.resolved(); settings.enabled && settings.apiKey != "" {
+		sources = append(sources, braveMediaSource{apiKey: settings.apiKey})
 	}
 	if key := cfg.Serper.activeKey(); key != "" {
 		sources = append(sources, serperMediaSource{apiKey: key})

@@ -2,8 +2,9 @@
 // runtime for agent tooling. Callers provide a search query and optional Config;
 // built-in sources fan out concurrently, partial failures are reported in the
 // response, and results are deduplicated and ranked. Built-in sources include
-// Brave Search, Startpage, Wikipedia, GitHub, and the opt-in Serper.dev and
-// Tavily API sources (registered only when enabled with an API key). A Serper
+// Brave Search, Startpage, Wikipedia, GitHub, and the opt-in Serper.dev,
+// Tavily, Keenable, Exa, You.com, and Parallel API sources (registered only
+// when enabled with an API key). A Serper
 // key also opens news, scholar, image, and video search plus
 // Searcher.SearchProducts and Searcher.SearchPlaces; a Google Cloud key opens
 // the services that NewChecked finds it may use. Searcher.Fetch retrieves
